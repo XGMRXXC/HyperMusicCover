@@ -1958,6 +1958,9 @@ public final class ClockCollapse {
             if (v != null && v.getTranslationX() != 0f) v.setTranslationX(0f);
         }
         sNotifTouched.clear();
+        sLastNotifShift = Float.NaN;
+        sLastPadFloorValid = false;
+        sLastPadClockFloor = Float.NaN;
         clearCompanions();
     }
 
@@ -2219,6 +2222,15 @@ public final class ClockCollapse {
 
     private static final java.util.WeakHashMap<View, Boolean> sNotifTouched =
             new java.util.WeakHashMap<>();
+    /** Cached Pad split notification shift and clock floor held steady while control centre is open. */
+    private static float sLastNotifShift = Float.NaN;
+    private static int sLastNotifSw;
+    private static boolean sLastNotifRight;
+    private static boolean sLastPadFloorValid;
+    private static float sLastPadClockFloor = Float.NaN;
+    private static int sLastPadFloorSw;
+    private static int sLastPadFloorSh;
+    private static boolean sLastPadFloorRight;
 
     private static float screenMidX() {
         View c = Main.sContainer;
@@ -2673,7 +2685,21 @@ public final class ClockCollapse {
             View c = Main.sContainer;
             int sw = c != null ? c.getResources().getDisplayMetrics().widthPixels : Main.screenWidth();
             int sh = c != null ? c.getResources().getDisplayMetrics().heightPixels : Main.screenHeight();
-            float rightFloor = Main.clockHalfFloorOnScreen(sw, sh, !padLyricsOnRight());
+            boolean lyricsRight = padLyricsOnRight();
+            boolean holdPadLayout = Main.controlCenterShown() || (c != null && c.getAlpha() < 0.99f);
+            float rightFloor;
+            if (holdPadLayout && sLastPadFloorValid
+                    && sLastPadFloorSw == sw && sLastPadFloorSh == sh
+                    && sLastPadFloorRight == lyricsRight) {
+                rightFloor = sLastPadClockFloor;
+            } else {
+                rightFloor = Main.clockHalfFloorOnScreen(sw, sh, !lyricsRight);
+                sLastPadClockFloor = rightFloor;
+                sLastPadFloorValid = true;
+                sLastPadFloorSw = sw;
+                sLastPadFloorSh = sh;
+                sLastPadFloorRight = lyricsRight;
+            }
             float headerH = m.anchored
                     ? (m.dateH > 0f ? m.dateH + Main.CLOCK_GAP_DP * d : 0f)
                     : leadAbove(m, 1f);
@@ -3228,21 +3254,15 @@ public final class ClockCollapse {
 
     /**
      * Shifts the lock screen notification stack to match the clock half in Pad landscape split
-     * mode, keeping the opposite half purely for lyrics and restoring translationX smoothly on exit,
-     * PIN pad open, control center open, or unlock.
+     * mode, keeping the opposite half purely for lyrics and restoring translationX smoothly on
+     * cover exit or unlock. Stays pinned while the control centre is pulled down over the lock
+     * screen so the underlying split layout does not jump back to centre.
      */
     private static void placeNotificationStack(boolean padSplit, float k) {
         android.view.ViewGroup stack = Main.notificationStack();
         if (stack == null) return;
         float notifK = padSplit ? k : 0f;
-        if (!Main.keyguardLocked() || Main.controlCenterShown()) notifK = 0f;
-        View container = Main.sContainer;
-        if (container != null) {
-            float ca = container.getAlpha();
-            if (ca < 1f) notifK *= Math.max(0f, Math.min(1f, ca));
-        }
-        float bouncer = Main.bouncerLevel();
-        if (bouncer > 0f) notifK *= Math.max(0f, 1f - bouncer);
+        if (!Main.keyguardLocked()) notifK = 0f;
 
         if (notifK <= 0.001f) {
             if (sNotifTouched.containsKey(stack) && stack.getTranslationX() != 0f) {
@@ -3255,36 +3275,69 @@ public final class ClockCollapse {
                 : stack.getResources().getDisplayMetrics();
         int sw = dm.widthPixels;
         float d = dm.density;
-        float stackLeft0 = parentLeft(stack) + stack.getLeft();
+        boolean lyricsRight = padLyricsOnRight();
+        boolean hasCachedShift = !Float.isNaN(sLastNotifShift)
+                && sLastNotifSw == sw && sLastNotifRight == lyricsRight;
 
-        float minL = Float.POSITIVE_INFINITY, maxR = Float.NEGATIVE_INFINITY;
-        for (int i = 0; i < stack.getChildCount(); i++) {
-            View child = stack.getChildAt(i);
-            if (child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0.01f
-                    || child.getWidth() <= 0 || child.getHeight() <= 0) continue;
-            String cls = child.getClass().getName();
-            if (!cls.contains("ExpandableNotificationRow") && !cls.contains("MediaHeader")) {
-                continue;
+        float shift;
+        boolean holdPadLayout = Main.controlCenterShown() || (c != null && c.getAlpha() < 0.99f);
+        if (holdPadLayout && hasCachedShift) {
+            shift = sLastNotifShift;
+        } else {
+            float stackLeft0 = parentLeft(stack) + stack.getLeft();
+            float minL = Float.POSITIVE_INFINITY, maxR = Float.NEGATIVE_INFINITY;
+            float anyMinL = Float.POSITIVE_INFINITY, anyMaxR = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < stack.getChildCount(); i++) {
+                View child = stack.getChildAt(i);
+                if (child.getVisibility() != View.VISIBLE
+                        || child.getWidth() <= 0 || child.getHeight() <= 0) continue;
+                String cls = child.getClass().getName();
+                if (!cls.contains("ExpandableNotificationRow") && !cls.contains("MediaHeader")) {
+                    continue;
+                }
+                float cl = stackLeft0 + child.getLeft();
+                float cr = cl + child.getWidth();
+                if (cl < anyMinL) anyMinL = cl;
+                if (cr > anyMaxR) anyMaxR = cr;
+                if (child.getAlpha() > 0.01f) {
+                    if (cl < minL) minL = cl;
+                    if (cr > maxR) maxR = cr;
+                }
             }
-            float cl = stackLeft0 + child.getLeft();
-            float cr = cl + child.getWidth();
-            if (cl < minL) minL = cl;
-            if (cr > maxR) maxR = cr;
-        }
-        if (!(maxR > minL)) {
-            View card = MediaCard.sCardGuarded != null ? MediaCard.sCardGuarded : LockLyrics.card();
-            if (card != null && card.isShown() && card.getWidth() > 0 && inside(card, stack)) {
-                float cl = parentLeft(card) + card.getLeft() - stack.getTranslationX();
-                minL = cl;
-                maxR = cl + card.getWidth();
+            if (!(maxR > minL)) {
+                if (hasCachedShift) {
+                    shift = sLastNotifShift;
+                } else {
+                    if (anyMaxR > anyMinL) {
+                        minL = anyMinL;
+                        maxR = anyMaxR;
+                    } else {
+                        View card = MediaCard.sCardGuarded != null ? MediaCard.sCardGuarded : LockLyrics.card();
+                        if (card != null && card.isShown() && card.getWidth() > 0 && inside(card, stack)) {
+                            float cl = parentLeft(card) + card.getLeft() - stack.getTranslationX();
+                            minL = cl;
+                            maxR = cl + card.getWidth();
+                        } else {
+                            minL = stackLeft0;
+                            maxR = stackLeft0 + stack.getWidth();
+                        }
+                    }
+                    float contentW = maxR - minL;
+                    if (!(contentW > 0f)) return;
+                    shift = PadLayout.notificationShiftX(sw, d, minL, contentW, lyricsRight);
+                    sLastNotifShift = shift;
+                    sLastNotifSw = sw;
+                    sLastNotifRight = lyricsRight;
+                }
             } else {
-                minL = stackLeft0;
-                maxR = stackLeft0 + stack.getWidth();
+                float contentW = maxR - minL;
+                if (!(contentW > 0f)) return;
+                shift = PadLayout.notificationShiftX(sw, d, minL, contentW, lyricsRight);
+                sLastNotifShift = shift;
+                sLastNotifSw = sw;
+                sLastNotifRight = lyricsRight;
             }
         }
-        float contentW = maxR - minL;
-        if (!(contentW > 0f)) return;
-        float shift = PadLayout.notificationShiftX(sw, d, minL, contentW, padLyricsOnRight());
         float tx = shift * notifK;
         sNotifTouched.put(stack, Boolean.TRUE);
         unclipPad(stack);

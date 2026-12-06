@@ -116,6 +116,7 @@ internal fun LyricStylePageView(
         val json = LyricAppearance.DEFAULT.toJson()
         module = module.copy(
             lyricsAlign = 0,
+            padLyricSide = 0,
             lyricSizeSp = DEFAULT_SIZE,
             lyricBgSizeSp = DEFAULT_BG_SIZE,
             lyricTransSizeSp = DEFAULT_TRANS_SIZE,
@@ -128,6 +129,7 @@ internal fun LyricStylePageView(
             lyricAppearance = json,
         )
         ModuleBridge.setLyricsAlign(context, 0)
+        ModuleBridge.setPadLyricSide(context, 0)
         ModuleBridge.setLyricStyle(context, "size", DEFAULT_SIZE)
         ModuleBridge.setLyricStyle(context, "bgsize", DEFAULT_BG_SIZE)
         ModuleBridge.setLyricStyle(context, "transsize", DEFAULT_TRANS_SIZE)
@@ -266,6 +268,19 @@ internal fun LyricStylePageView(
                         onSelectedIndexChange = {
                             module = module.copy(lyricsAlign = it)
                             ModuleBridge.setLyricsAlign(context, it)
+                        },
+                    )
+                    AppDropdownPreference(
+                        title = stringResource(R.string.lyrics_pad_side),
+                        items = listOf(
+                            stringResource(R.string.lyrics_pad_side_left),
+                            stringResource(R.string.lyrics_pad_side_right),
+                        ),
+                        selectedIndex = module.padLyricSide.coerceIn(0, 1),
+                        enabled = enabled,
+                        onSelectedIndexChange = {
+                            module = module.copy(padLyricSide = it)
+                            ModuleBridge.setPadLyricSide(context, it)
                         },
                     )
                     SwitchPreference(
