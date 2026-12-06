@@ -1968,18 +1968,30 @@ final class LyricView extends View {
         if (padSplit) {
             if (isAttachedToWindow()) {
                 android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-                float lyricFloor = ClockCollapse.unzoomY(this,
-                        Main.lyricHalfFloorOnScreen(dm.widthPixels, dm.heightPixels));
-                if (PadLayout.leftBandBounds(dm.heightPixels, density,
-                        ClockCollapse.safeTopInset(this), ClockCollapse.safeBottomInset(this),
-                        lyricFloor, padBandBounds)) {
-                    getLocationOnScreen(loc);
-                    float me = loc[1];
-                    if (Settings.LYRIC_STYLE.get().writeBand(padBandBounds[0], padBandBounds[1],
-                            density, textPx, bandBounds)) {
-                        top = bandBounds[0] - me;
-                        bottom = bandBounds[1] - me;
+                float safeTop = ClockCollapse.safeTopInset(this);
+                float safeBottom = ClockCollapse.safeBottomInset(this);
+                if (ClockCollapse.padLyricExpand()) {
+                    if (PadLayout.expandedLyricsBandBounds(dm.heightPixels, density,
+                            safeTop, safeBottom, padBandBounds)) {
+                        getLocationOnScreen(loc);
+                        float me = loc[1];
+                        top = padBandBounds[0] - me;
+                        bottom = padBandBounds[1] - me;
                         ok = bottom - top >= MIN_BAND_ROWS * textPx - 0.01f;
+                    }
+                } else {
+                    float lyricFloor = ClockCollapse.unzoomY(this,
+                            Main.lyricHalfFloorOnScreen(dm.widthPixels, dm.heightPixels));
+                    if (PadLayout.leftBandBounds(dm.heightPixels, density,
+                            safeTop, safeBottom, lyricFloor, padBandBounds)) {
+                        getLocationOnScreen(loc);
+                        float me = loc[1];
+                        if (Settings.LYRIC_STYLE.get().writeBand(padBandBounds[0], padBandBounds[1],
+                                density, textPx, bandBounds)) {
+                            top = bandBounds[0] - me;
+                            bottom = bandBounds[1] - me;
+                            ok = bottom - top >= MIN_BAND_ROWS * textPx - 0.01f;
+                        }
                     }
                 }
             }

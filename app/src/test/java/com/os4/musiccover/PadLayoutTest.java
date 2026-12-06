@@ -62,6 +62,20 @@ public class PadLayoutTest {
     }
 
     @Test
+    public void expandedBandExtendsTowardScreenEdgesWithComfortableMargins() {
+        float[] normal = new float[2];
+        float[] expanded = new float[2];
+        assertTrue(PadLayout.leftBandBounds(2136, 2.5f, 70f, 50f, Float.NaN, normal));
+        assertTrue(PadLayout.expandedLyricsBandBounds(2136, 2.5f, 70f, 50f, expanded));
+
+        // Expanded band clears status bar + bottom bar while offering significantly more room.
+        assertTrue("top clears status bar comfortably", expanded[0] >= 70f + 8f * 2.5f - 0.1f);
+        assertTrue("bottom clears bottom inset comfortably", expanded[1] <= 2136f - (50f + 10f * 2.5f) + 0.1f);
+        assertTrue("expanded top is higher than normal", expanded[0] < normal[0]);
+        assertTrue("expanded bottom is lower than normal", expanded[1] > normal[1]);
+    }
+
+    @Test
     public void rightClockKeepsFullBigSizeWhenItFits() {
         float[] out = new float[3];
         // Stacked big clock: unit 380px, box 700x800px, date header 80px.

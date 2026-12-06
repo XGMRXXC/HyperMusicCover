@@ -41,6 +41,12 @@ public final class PadLayout {
     /** Share of screen height kept clear at top and bottom when insets are smaller. */
     static final float EDGE_HEIGHT_SHARE = 0.08f;
 
+    /** Comfortable breathing room from screen top/bottom when Pad expanded lyrics band is on. */
+    static final float EXPANDED_TOP_MARGIN_DP = 8f;
+    static final float EXPANDED_BOTTOM_MARGIN_DP = 10f;
+    static final float EXPANDED_TOP_HEIGHT_SHARE = 0.032f;
+    static final float EXPANDED_BOTTOM_HEIGHT_SHARE = 0.035f;
+
     /** Maximum share of available right-half height the big clock block may fill. */
     static final float CLOCK_MAX_HEIGHT_FILL = 0.84f;
 
@@ -172,6 +178,30 @@ public final class PadLayout {
         if (Float.isFinite(leftFloorY) && leftFloorY > top + 96f * density) {
             bottom = Math.min(defaultBottom, leftFloorY);
         }
+        if (bottom <= top) return false;
+        out[0] = top;
+        out[1] = bottom;
+        return true;
+    }
+
+    /**
+     * Expanded vertical screen-space bounds for Pad landscape lyrics, independent of clock and
+     * notification boundaries, keeping comfortable breathing room from top/bottom display edges
+     * (paired with LyricView's soft 26dp edge fade). Writes {@code out[0] = topPx},
+     * {@code out[1] = bottomPx}.
+     */
+    public static boolean expandedLyricsBandBounds(int screenH, float density, float safeTop,
+                                                   float safeBottom, float[] out) {
+        if (out == null || out.length < 2 || screenH <= 0
+                || !Float.isFinite(density) || density <= 0f) {
+            return false;
+        }
+        float sTop = Float.isFinite(safeTop) ? Math.max(0f, safeTop) : 0f;
+        float sBot = Float.isFinite(safeBottom) ? Math.max(0f, safeBottom) : 0f;
+        float top = Math.max(sTop + EXPANDED_TOP_MARGIN_DP * density,
+                screenH * EXPANDED_TOP_HEIGHT_SHARE);
+        float bottom = screenH - Math.max(sBot + EXPANDED_BOTTOM_MARGIN_DP * density,
+                screenH * EXPANDED_BOTTOM_HEIGHT_SHARE);
         if (bottom <= top) return false;
         out[0] = top;
         out[1] = bottom;
