@@ -152,6 +152,8 @@ object ModuleBridge {
         val lyricsOnline: Boolean = SettingSpec.LYRIC_ONLINE.defBool,
         /** Where the lines settle in their column: 0 left, 1 centre, 2 right. */
         val lyricsAlign: Int = SettingSpec.LYRIC_ALIGN.defInt,
+        /** Pad landscape split lyrics side: 0 left (clock + notifications right), 1 right. */
+        val padLyricSide: Int = SettingSpec.PAD_LYRIC_SIDE.defInt,
         /** The lyric band's height as a share of the room between the clock and the card. */
         val lyricFill: Float = SettingSpec.LYRIC_FILL.defFloat,
         /** Where the band sits in the height it leaves: 0 top, 0.5 centre, 1 bottom. */
@@ -613,6 +615,11 @@ object ModuleBridge {
     fun setLyricsAlign(context: Context, mode: Int) =
         setting(context, SettingSpec.LYRIC_ALIGN, mode) {
             send(context, "lyricalign") { putExtra("v", mode) }
+        }
+
+    fun setPadLyricSide(context: Context, side: Int) =
+        setting(context, SettingSpec.PAD_LYRIC_SIDE, side) {
+            send(context, "padlyricside") { putExtra("v", side) }
         }
 
     /** LyricAppearance's JSON; the module parses and validates it. */
@@ -1174,6 +1181,7 @@ object ModuleBridge {
             lyricsRoma = b.bool(SettingSpec.LYRIC_ROMA),
             lyricsOnline = b.bool(SettingSpec.LYRIC_ONLINE),
             lyricsAlign = b.int(SettingSpec.LYRIC_ALIGN),
+            padLyricSide = b.int(SettingSpec.PAD_LYRIC_SIDE),
             lyricFill = b.real(SettingSpec.LYRIC_FILL),
             lyricPos = b.real(SettingSpec.LYRIC_POS),
             lyricSideDp = b.real(SettingSpec.LYRIC_SIDE),

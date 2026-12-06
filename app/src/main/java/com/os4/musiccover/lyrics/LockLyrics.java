@@ -103,6 +103,7 @@ public final class LockLyrics {
         });
         Settings.LYRIC_ONLINE.apply((c, v) -> setOnline(v));
         Settings.LYRIC_ALIGN.apply((c, v) -> setAlign(v));
+        Settings.PAD_LYRIC_SIDE.apply((c, v) -> setPadLyricSide(v));
         Settings.LYRIC_STYLE.apply((c, v) -> setStyle(v));
         Settings.LYRIC_APPEARANCE.apply((c, v) -> {
             setAppearance(v);
@@ -178,6 +179,18 @@ public final class LockLyrics {
         Settings.LYRIC_ALIGN.set(next);
         LyricView view = sView;
         if (view != null) view.kick();
+        return true;
+    }
+
+    /** Switches which half of a landscape Pad holds pure lyrics (0 left, 1 right). */
+    public static boolean setPadLyricSide(int side) {
+        int next = side <= 0 ? 0 : 1;
+        if (next == Settings.PAD_LYRIC_SIDE.get()) return false;
+        Settings.PAD_LYRIC_SIDE.set(next);
+        LyricView view = sView;
+        if (view != null) view.kick();
+        ClockCollapse.refresh();
+        CoverCardLayer.refresh();
         return true;
     }
 

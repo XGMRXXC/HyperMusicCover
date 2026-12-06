@@ -132,6 +132,8 @@ public final class SettingSpec {
     public static final SettingSpec LYRIC_ONLINE = bool("lyriconline", true);
     /** 0 left, 1 centre, 2 right. */
     public static final SettingSpec LYRIC_ALIGN = integer("lyricalign", 0, 0, 2);
+    /** Pad landscape split lyrics side: 0 left (clock + notifications right), 1 right. */
+    public static final SettingSpec PAD_LYRIC_SIDE = integer("padlyricside", 0, 0, 1);
     /** The lead's, the translation's and the backing vocal's size, in sp. */
     public static final SettingSpec LYRIC_SIZE = real("lyricsize", 25f);
     public static final SettingSpec LYRIC_BG_SIZE = real("lyricbgsize", 17f);

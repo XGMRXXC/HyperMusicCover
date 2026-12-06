@@ -1051,6 +1051,13 @@ public final class Settings {
             .file("lyricalign", () -> String.valueOf(Settings.LYRIC_ALIGN.get()),
                     v -> Settings.LYRIC_ALIGN.set(Settings.LYRIC_ALIGN.checked(Integer.parseInt(v))));
 
+    /** Pad landscape split lyrics side: 0 left (clock + notifications right), 1 right. */
+    public static final Int PAD_LYRIC_SIDE = new Int(SettingSpec.PAD_LYRIC_SIDE)
+            .op("padlyricside", "v", Absent.KEEP).save(Save.SOON)
+            .clamp(v -> v <= 0 ? 0 : 1)
+            .file("padlyricside", () -> String.valueOf(Settings.PAD_LYRIC_SIDE.get()),
+                    v -> Settings.PAD_LYRIC_SIDE.set(Settings.PAD_LYRIC_SIDE.checked(Integer.parseInt(v))));
+
     /**
      * Immutable snapshot: the UI, renderer and state loader all use the same validated values. The
      * three sizes and three weights are the user's (the 歌词外观 page); the band's other three

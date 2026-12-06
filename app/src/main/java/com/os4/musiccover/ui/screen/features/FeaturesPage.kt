@@ -506,6 +506,19 @@ private fun LyricsGroup(
                     enabled = enabled,
                     onClick = { context.startActivity(Intent(context, LyricStyleActivity::class.java)) },
                 )
+                AppDropdownPreference(
+                    title = stringResource(R.string.lyrics_pad_side),
+                    items = listOf(
+                        stringResource(R.string.lyrics_pad_side_left),
+                        stringResource(R.string.lyrics_pad_side_right),
+                    ),
+                    selectedIndex = module.padLyricSide.coerceIn(0, 1),
+                    enabled = enabled,
+                    onSelectedIndexChange = {
+                        onChange(module.copy(padLyricSide = it))
+                        ModuleBridge.setPadLyricSide(context, it)
+                    },
+                )
                 SwitchPreference(
                     title = stringResource(R.string.lyrics_online),
                     checked = module.lyricsOnline,

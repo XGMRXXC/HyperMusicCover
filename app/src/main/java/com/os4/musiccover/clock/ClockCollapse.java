@@ -1,7 +1,9 @@
 package com.os4.musiccover.clock;
+import com.os4.musiccover.LockHold;
 import com.os4.musiccover.Main;
 import com.os4.musiccover.ModuleState;
 import com.os4.musiccover.NotifPresence;
+import com.os4.musiccover.PadLayout;
 import com.os4.musiccover.Settings;
 import com.os4.musiccover.Xp;
 import com.os4.musiccover.card.MediaCard;
@@ -276,6 +278,37 @@ public final class ClockCollapse {
     /** The bottom of the clock's ink as last placed, in screen pixels. */
     private static volatile float sInkBottom = Float.NaN;
 
+    /** Whether the current EXIT flight started from Pad landscape split mode. */
+    private static boolean sPadSplitOnExit;
+    /** Whether the last ENTER/ON frame ran in Pad landscape split mode. */
+    private static boolean sLastPadSplit;
+    /** Reusable output buffer for PadLayout.placeRightClock (clockTop, clockUnit, blockTop). */
+    private static final float[] PAD_CLOCK_POSE = new float[3];
+
+    /** Whether the live display is a tablet in landscape orientation. */
+    public static boolean padLandscape() {
+        View c = Main.sContainer;
+        if (c != null) {
+            android.util.DisplayMetrics dm = c.getResources().getDisplayMetrics();
+            return PadLayout.isPadLandscape(dm.widthPixels, dm.heightPixels, dm.density);
+        }
+        return PadLayout.isPadLandscape(Main.screenWidth(), Main.screenHeight(), Main.density());
+    }
+
+    /**
+     * Whether Pad landscape split layout (pure lyrics on one half, big clock + notifications on
+     * the opposite half) is active. Scoped to music cover mode and latched across EXIT.
+     */
+    public static boolean padSplit() {
+        if (sPhase == Phase.EXIT) return sPadSplitOnExit;
+        return padLandscape() && LockHold.coverOwnedOnly();
+    }
+
+    /** Whether Pad landscape split mode puts pure lyrics on the right half (false = left). */
+    public static boolean padLyricsOnRight() {
+        return Settings.PAD_LYRIC_SIDE.get() == PadLayout.LYRICS_RIGHT;
+    }
+
     // ------------------------------------------------------------------ public surface
 
     /**
@@ -435,6 +468,7 @@ public final class ClockCollapse {
 
     /** Records the OEM's y a settled cover look holds - see sLastCoverY and holdFromDoze(). */
     private static void rememberCoverY() {
+        if (padSplit()) return;
         Float held = Main.sHoldY;
         if (held == null || Float.isNaN(held)) return;
         sLastCoverY = held;
@@ -517,6 +551,9 @@ public final class ClockCollapse {
         // this entry's business any more.
         sAodHoldPending = false;
         sAodLateHeld = false;
+        sPadSplitOnExit = false;
+        boolean padSplit = padLandscape() && LockHold.coverOwnedOnly();
+        sLastPadSplit = padSplit;
         if (wake) {
             sWaking = false;
             Main.noteAwake();
@@ -534,11 +571,12 @@ public final class ClockCollapse {
             sExitToAod = false;
             sT = 1f;
             sTv = 0f;
-            hold(targetY(floor, natural));
+            hold(padSplit && !ClockViews.anchoredStyle() ? Float.MAX_VALUE : targetY(floor, natural));
             MediaCard.setCardProgressFrom(1f);
             sGlassP = 1f;
             invalidate();
-            Xp.log(TAG + "clock: cover look on (floor y=" + Main.r1(floor) + ")");
+            Xp.log(TAG + "clock: cover look on (floor y=" + Main.r1(floor)
+                    + (padSplit ? ", padSplit" : "") + ")");
             return;
         }
         // The pose the doze settled at, which is only ever written while the doze's clock is
@@ -562,8 +600,15 @@ public final class ClockCollapse {
         sCardTo = 1f;
         sGlassFrom = sGlassP;
         sGlassTo = 1f;
-        sYFrom = currentY(natural);
-        sYTo = targetY(floor, natural);
+        if (padSplit && !ClockViews.anchoredStyle()) {
+            // Non-anchored faces switch to their full big-clock template on Float.MAX_VALUE;
+            // apply it directly instead of interpolating toward MAX_VALUE.
+            hold(Float.MAX_VALUE);
+            sYFrom = sYTo = Float.NaN;
+        } else {
+            sYFrom = currentY(natural);
+            sYTo = targetY(floor, natural);
+        }
         sExitToAod = false;
         // A wake's glyphs already settle after the size, on the OEM's own animation; a toggle's
         // are given the same tail. See TOGGLE_GLYPH_RESPONSE.
@@ -590,6 +635,7 @@ public final class ClockCollapse {
             return;
         }
         captureFrom();
+        sPadSplitOnExit = sLastPadSplit;
         sCenterFrom = sCenterK;
         sCenterTo = 0f;
         sCardFrom = MediaCard.cardProgress();
@@ -744,6 +790,7 @@ public final class ClockCollapse {
         sAodHeld = false;
         sAodHoldPending = false;
         sAodLateHeld = false;
+        sPadSplitOnExit = sLastPadSplit;
         sDozeSettleUnit = Float.NaN;
         sCenterFrom = sCenterK;
         sCenterTo = 0f;
@@ -786,7 +833,10 @@ public final class ClockCollapse {
         if (!active()) return;
         prepareGlass();
         // A new size can mean a different y: the OEM draws its own glyphs at that height.
-        if (sPhase == Phase.ON && !Float.isNaN(sFloor)) hold(targetY(sFloor, naturalY()));
+        if (sPhase == Phase.ON && !Float.isNaN(sFloor)) {
+            hold(padSplit() && !ClockViews.anchoredStyle()
+                    ? Float.MAX_VALUE : targetY(sFloor, naturalY()));
+        }
         invalidate();
     }
 
@@ -801,7 +851,8 @@ public final class ClockCollapse {
             // A rebuilt keyguard is a new clock that has never been told the hold.
             float f = floorY(naturalY());
             Main.sHoldY = null;
-            hold(targetY(f, naturalY()));
+            hold(padSplit() && !ClockViews.anchoredStyle()
+                    ? Float.MAX_VALUE : targetY(f, naturalY()));
         }
         invalidate();
     }
@@ -1079,6 +1130,13 @@ public final class ClockCollapse {
      * rises one for one with y, so that y is floor + (wanted - min), and never past natural.
      */
     private static float targetY(float floor, float natural) {
+        if (padSplit()) {
+            // Pad landscape keeps the big clock on the right half: hold the OEM at its
+            // unobstructed big-clock y so the variable font stays full-sized and crisp.
+            float clear = ClockRoom.unobstructedClockY();
+            if (!Float.isNaN(clear)) return clear;
+            return Float.isNaN(natural) ? floor : natural;
+        }
         if (Float.isNaN(floor)) return floor;
         View c = Main.sContainer;
         if (c == null) return floor;
@@ -1174,7 +1232,16 @@ public final class ClockCollapse {
 
     /** Stable top obstruction, even when the status bar is hidden during a doze. */
     private static float safeTopPx() {
-        View v = Main.sContainer;
+        return safeTopInset(Main.sContainer);
+    }
+
+    /** Stable bottom obstruction (navigation bar / cutout) for Pad landscape bounds. */
+    private static float safeBottomPx() {
+        return safeBottomInset(Main.sContainer);
+    }
+
+    /** Stable top safe inset for any attached view (status bar and display cutout). */
+    public static float safeTopInset(View v) {
         if (v == null) return 0f;
         try {
             android.view.WindowInsets insets = v.getRootView().getRootWindowInsets();
@@ -1186,6 +1253,24 @@ public final class ClockCollapse {
             return Math.max(0, insets.getInsetsIgnoringVisibility(
                     android.view.WindowInsets.Type.statusBars()
                             | android.view.WindowInsets.Type.displayCutout()).top);
+        } catch (Throwable t) {
+            return 0f;
+        }
+    }
+
+    /** Stable bottom safe inset for any attached view (navigation bar and display cutout). */
+    public static float safeBottomInset(View v) {
+        if (v == null) return 0f;
+        try {
+            android.view.WindowInsets insets = v.getRootView().getRootWindowInsets();
+            if (insets == null) {
+                android.view.WindowManager wm = v.getContext().getSystemService(android.view.WindowManager.class);
+                if (wm != null) insets = wm.getCurrentWindowMetrics().getWindowInsets();
+            }
+            if (insets == null) return 0f;
+            return Math.max(0, insets.getInsetsIgnoringVisibility(
+                    android.view.WindowInsets.Type.navigationBars()
+                            | android.view.WindowInsets.Type.displayCutout()).bottom);
         } catch (Throwable t) {
             return 0f;
         }
@@ -1219,6 +1304,7 @@ public final class ClockCollapse {
      * target still clamped at the top means the knee is lower yet, so the walk goes on.
      */
     private static void refineFloor(float y) {
+        if (padSplit()) return;
         View c = Main.sContainer;
         if (c == null || Float.isNaN(sYTo) || sPhase != Phase.ENTER) return;
         try {
@@ -1762,6 +1848,8 @@ public final class ClockCollapse {
                 // The OEM's pose is on screen now; nothing of ours is left on the views, but the
                 // listener stays to remember what the AOD draws.
                 sExitToAod = false;
+                sPadSplitOnExit = false;
+                sLastPadSplit = false;
                 sPhase = Phase.AOD;
                 clearAodPend();
                 clearTransforms();
@@ -1784,6 +1872,8 @@ public final class ClockCollapse {
         stopFrame();
         sPhase = Phase.OFF;
         sExitToAod = false;
+        sPadSplitOnExit = false;
+        sLastPadSplit = false;
         sAodHeld = false;
         sAodHoldPending = false;
         sAodLateHeld = false;
@@ -1857,11 +1947,17 @@ public final class ClockCollapse {
         // the date it had moved stayed 213px up over the big clock (2026-10-14).
         for (View d : MOVED_DATES) {
             if (d.getTranslationY() != 0f) d.setTranslationY(0f);
+            if (d.getTranslationX() != 0f) d.setTranslationX(0f);
         }
         MOVED_DATES.clear();
         for (View v : ClockViews.signatureViews()) {
             if (v.getTranslationY() != 0f) v.setTranslationY(0f);
+            if (v.getTranslationX() != 0f) v.setTranslationX(0f);
         }
+        for (View v : sNotifTouched.keySet()) {
+            if (v != null && v.getTranslationX() != 0f) v.setTranslationX(0f);
+        }
+        sNotifTouched.clear();
         clearCompanions();
     }
 
@@ -2121,9 +2217,19 @@ public final class ClockCollapse {
         return x + LOC[0];
     }
 
+    private static final java.util.WeakHashMap<View, Boolean> sNotifTouched =
+            new java.util.WeakHashMap<>();
+
     private static float screenMidX() {
         View c = Main.sContainer;
         return c == null ? Float.NaN : c.getResources().getDisplayMetrics().widthPixels / 2f;
+    }
+
+    private static float clockHalfMidX() {
+        View c = Main.sContainer;
+        return c == null ? Float.NaN
+                : PadLayout.clockCenterX(c.getResources().getDisplayMetrics().widthPixels,
+                        padLyricsOnRight());
     }
 
     /** The middle of what a date view inks, in its own x: the text's, not the view's box. */
@@ -2319,15 +2425,29 @@ public final class ClockCollapse {
      * padding to hold the face below the status bar.
      */
     private static void unclip(View v) {
-        for (android.view.ViewParent p = v.getParent(); p instanceof android.view.ViewGroup;
-             p = p.getParent()) {
+        unclipUpTo(v, false);
+    }
+
+    /**
+     * In Pad landscape split mode the OEM clock container itself may be constrained to one column,
+     * so disable clipping further up the ancestor chain while recording every group for restore.
+     */
+    private static void unclipPad(View v) {
+        unclipUpTo(v, true);
+    }
+
+    private static void unclipUpTo(View v, boolean pastContainer) {
+        int depth = 0;
+        for (android.view.ViewParent p = v.getParent();
+             p instanceof android.view.ViewGroup && depth < 8;
+             p = p.getParent(), depth++) {
             android.view.ViewGroup vg = (android.view.ViewGroup) p;
             if (!sUnclipped.containsKey(vg)) {
                 sUnclipped.put(vg, (vg.getClipChildren() ? 1 : 0) | (vg.getClipToPadding() ? 2 : 0));
                 if (vg.getClipChildren()) vg.setClipChildren(false);
                 if (vg.getClipToPadding()) vg.setClipToPadding(false);
             }
-            if (vg == Main.sContainer) break;
+            if (!pastContainer && vg == Main.sContainer) break;
         }
     }
 
@@ -2420,6 +2540,31 @@ public final class ClockCollapse {
         return lead;
     }
 
+    /** How far below the time's ink bottom the face's companions reach at scale s. */
+    private static float tailBelow(Live m, float s) {
+        layoutCompanions(m, 0f, s);
+        float inkBot = m.box.height() * s;
+        float tail = 0f;
+        for (int i = 0; i < m.compN; i++) {
+            Comp c = m.comp[i];
+            float b = c.y + (c.inkB - c.inkT) * c.s;
+            if (b > inkBot) tail = Math.max(tail, b - inkBot);
+        }
+        return tail;
+    }
+
+    /** Tallest visible signature bar extent below the clock ink, in pixels. */
+    private static float visibleSigExtent(Live m) {
+        float ext = 0f;
+        for (int i = 0; i < m.sigN; i++) {
+            Sig s = m.sig[i];
+            if (s.v == null || !s.v.isShown() || s.v.getAlpha() <= 0.01f) continue;
+            float e = s.gap + s.v.getHeight();
+            if (e > ext) ext = e;
+        }
+        return ext;
+    }
+
     /** The row's placed left edge and its OEM left edge, from writePose's clock pass. */
     private static float sRowX, sRowL;
 
@@ -2428,7 +2573,8 @@ public final class ClockCollapse {
      * about its own top-left. A piece on the time's row moves with the row; one above or below is
      * centred on its own ink.
      */
-    private static void placeCompanions(Live m, float top, float scale, float k, float midX) {
+    private static void placeCompanions(Live m, float top, float scale, float k, float midX,
+                                        boolean padSplit) {
         layoutCompanions(m, top, scale);
         float bottom = Float.NaN;
         for (int i = 0; i < m.compN; i++) {
@@ -2436,7 +2582,8 @@ public final class ClockCollapse {
             View v = c.v;
             if (v == null) continue;
             sCompTouched.put(v, Boolean.TRUE);
-            unclip(v);
+            if (padSplit) unclipPad(v);
+            else unclip(v);
             float s = c.s;
             float x;
             if (c.kind == BESIDE && m.row) {
@@ -2522,6 +2669,36 @@ public final class ClockCollapse {
 
     private static CoverPose coverPose(Live m, float full, float room) {
         float d = Main.density();
+        if (padSplit()) {
+            View c = Main.sContainer;
+            int sw = c != null ? c.getResources().getDisplayMetrics().widthPixels : Main.screenWidth();
+            int sh = c != null ? c.getResources().getDisplayMetrics().heightPixels : Main.screenHeight();
+            float rightFloor = Main.clockHalfFloorOnScreen(sw, sh, !padLyricsOnRight());
+            float headerH = m.anchored
+                    ? (m.dateH > 0f ? m.dateH + Main.CLOCK_GAP_DP * d : 0f)
+                    : leadAbove(m, 1f);
+            float footerH = m.anchored ? visibleSigExtent(m) : tailBelow(m, 1f);
+            float safeTop = safeTopPx();
+            float safeBottom = safeBottomPx();
+            if (PadLayout.placeRightClock(sw, sh, d, safeTop, safeBottom, rightFloor,
+                    m.unit, m.box.width(), m.box.height(), full, headerH, footerH, PAD_CLOCK_POSE)) {
+                if (!m.anchored) {
+                    float s = PAD_CLOCK_POSE[1] / m.unit;
+                    if (Math.abs(s - 1f) > 0.02f) {
+                        headerH = leadAbove(m, s);
+                        footerH = tailBelow(m, s);
+                        PadLayout.placeRightClock(sw, sh, d, safeTop, safeBottom, rightFloor,
+                                m.unit, m.box.width(), m.box.height(), full, headerH, footerH,
+                                PAD_CLOCK_POSE);
+                    }
+                }
+                CoverPose pose = COVER_POSE;
+                pose.top = PAD_CLOCK_POSE[0];
+                pose.unit = PAD_CLOCK_POSE[1];
+                pose.date = m.anchored && m.date != null ? PAD_CLOCK_POSE[2] : Float.NaN;
+                return pose;
+            }
+        }
         float size = Settings.CLOCK_SIZE.get();
         float base = sizeBase(m, full);
         float coverUnit = Float.isNaN(size) ? Settings.CLOCK_HEIGHT.get() * d : size * base;
@@ -2774,11 +2951,29 @@ public final class ClockCollapse {
         }
 
         android.os.Trace.beginSection("MC c.legacy"); try { Main.convertLegacyHeight(m.box); } finally { android.os.Trace.endSection(); }
+        boolean padSplitNow = padSplit();
+        if (phase == Phase.ON && padSplitNow != sLastPadSplit) {
+            sLastPadSplit = padSplitNow;
+            Main.sHoldY = null;
+            if (padSplitNow && !ClockViews.anchoredStyle()) {
+                hold(Float.MAX_VALUE);
+            } else {
+                float f = floorY(naturalY());
+                hold(targetY(f, naturalY()));
+            }
+            NotifPresence.recheck(true);
+            Main.refreshCoverForOrientation();
+        } else if (phase == Phase.ENTER || phase == Phase.ON) {
+            sLastPadSplit = padSplitNow;
+        }
         if (phase == Phase.ON && Float.isNaN(sFloor)) {
             // Settled before the floor could be read - a restore at startup, before the keyguard
             // existed. The OEM has laid out by now, so read it and hold there.
             float f = floorY(naturalY());
-            if (!Float.isNaN(sFloor)) hold(targetY(f, naturalY()));
+            if (!Float.isNaN(sFloor)) {
+                hold(padSplitNow && !ClockViews.anchoredStyle()
+                        ? Float.MAX_VALUE : targetY(f, naturalY()));
+            }
         }
         if (phase != Phase.ON && Float.isNaN(sFromTop)) {
             // Nothing was measurable when the transition started. The pose on screen now is the
@@ -2916,8 +3111,10 @@ public final class ClockCollapse {
         // magazine clock's IMMERSED scene centres the time and the date and drops the rest
         // (Scene.KeyguardImmersed, c(.., 0.46f, centred = true, ..)). The same here, faded in and
         // out with the pose so the hand-back lands on the OEM's own x.
-        float k = m.anchored ? 0f : sCenterK;
-        float midX = k > 0f ? screenMidX() : Float.NaN;
+        // In Pad landscape split mode, every style (anchored or not) is centred in the right half.
+        boolean padSplit = padSplit();
+        float k = (padSplit || !m.anchored) ? sCenterK : 0f;
+        float midX = k > 0f ? (padSplit ? clockHalfMidX() : screenMidX()) : Float.NaN;
         boolean wrote = false;
         sAppliedViews.clear();
         for (View root : Main.clockRoots()) {
@@ -2933,16 +3130,21 @@ public final class ClockCollapse {
             glassFollowsScale(g, scale);
             float ty = top - (parentTop(g) + g.getTop() + m.box.top);
             if (Math.abs(g.getTranslationY() - ty) >= 0.25f) g.setTranslationY(ty);
-            // Never touched on the anchored styles: their x is the OEM's and DateStatus's.
-            if (m.anchored) continue;
+            // Never touched on the anchored styles outside Pad split: their x is the OEM's.
+            // Reset any leftover horizontal shift when rotating back to portrait.
+            if (m.anchored && !padSplit) {
+                if (g.getTranslationX() != 0f) g.setTranslationX(0f);
+                continue;
+            }
             // Remembered for the release: a style that swaps faces under us (oriental A) leaves
             // the old target hidden with our transform on it, and it would come back scaled.
             sCompTouched.put(g, Boolean.TRUE);
-            unclip(g);
+            if (padSplit) unclipPad(g);
+            else unclip(g);
             // Where the ink's left edge lands with no x of ours, and where it is wanted.
             float inkL0 = parentLeft(g) + g.getLeft() + px + (m.box.left - px) * scaleX;
             float inkL = inkL0;
-            if (m.row) {
+            if (!m.anchored && m.row) {
                 // The row as one piece: the time and what sits beside it, scaled together about
                 // the row's own top-left and centred as a whole.
                 float rl = parentLeft(g) + g.getLeft() + m.box.left, rr = rl + m.box.width();
@@ -2970,7 +3172,8 @@ public final class ClockCollapse {
             sAppliedScale = scale;
             sAppliedScaleX = scaleX;
         }
-        if (!m.anchored) placeCompanions(m, top, scale, k, midX);
+        if (!m.anchored) placeCompanions(m, top, scale, k, midX, padSplit);
+        View primaryTarget = firstTarget();
         // The other styles lay their own date out, and it is only moved to follow the offset -
         // unless it sits inside the clock, which carries it already.
         if (m.anchored && m.date != null && !Float.isNaN(date)) {
@@ -2978,6 +3181,19 @@ public final class ClockCollapse {
             if (Math.abs(m.date.getTranslationY() - dty) >= 0.25f) {
                 m.date.setTranslationY(dty);
                 MOVED_DATES.add(m.date);
+            }
+            if (padSplit && k > 0f && !Float.isNaN(midX)) {
+                if (primaryTarget == null || !inside(m.date, primaryTarget)) {
+                    unclipPad(m.date);
+                    float dateCx0 = parentLeft(m.date) + m.date.getLeft() + inkMidX(m.date);
+                    float dtx = (midX - dateCx0) * k;
+                    if (Math.abs(m.date.getTranslationX() - dtx) >= 0.25f) {
+                        m.date.setTranslationX(dtx);
+                        MOVED_DATES.add(m.date);
+                    }
+                }
+            } else if (m.date.getTranslationX() != 0f) {
+                m.date.setTranslationX(0f);
             }
         }
         // The signature bar, the same problem one rung down. all_in_one derives its topMargin from
@@ -2996,7 +3212,83 @@ public final class ClockCollapse {
             if (s.v == null) continue;
             float sty = sInkBottom + s.gap - s.top;
             if (Math.abs(s.v.getTranslationY() - sty) >= 0.25f) s.v.setTranslationY(sty);
+            if (padSplit && k > 0f && !Float.isNaN(midX)) {
+                if (primaryTarget == null || !inside(s.v, primaryTarget)) {
+                    unclipPad(s.v);
+                    float sigCx0 = parentLeft(s.v) + s.v.getLeft() + s.v.getWidth() * 0.5f;
+                    float stx = (midX - sigCx0) * k;
+                    if (Math.abs(s.v.getTranslationX() - stx) >= 0.25f) s.v.setTranslationX(stx);
+                }
+            } else if (s.v.getTranslationX() != 0f) {
+                s.v.setTranslationX(0f);
+            }
         }
+        placeNotificationStack(padSplit, sCenterK);
+    }
+
+    /**
+     * Shifts the lock screen notification stack to match the clock half in Pad landscape split
+     * mode, keeping the opposite half purely for lyrics and restoring translationX smoothly on exit,
+     * PIN pad open, control center open, or unlock.
+     */
+    private static void placeNotificationStack(boolean padSplit, float k) {
+        android.view.ViewGroup stack = Main.notificationStack();
+        if (stack == null) return;
+        float notifK = padSplit ? k : 0f;
+        if (!Main.keyguardLocked() || Main.controlCenterShown()) notifK = 0f;
+        View container = Main.sContainer;
+        if (container != null) {
+            float ca = container.getAlpha();
+            if (ca < 1f) notifK *= Math.max(0f, Math.min(1f, ca));
+        }
+        float bouncer = Main.bouncerLevel();
+        if (bouncer > 0f) notifK *= Math.max(0f, 1f - bouncer);
+
+        if (notifK <= 0.001f) {
+            if (sNotifTouched.containsKey(stack) && stack.getTranslationX() != 0f) {
+                stack.setTranslationX(0f);
+            }
+            return;
+        }
+        View c = Main.sContainer;
+        android.util.DisplayMetrics dm = c != null ? c.getResources().getDisplayMetrics()
+                : stack.getResources().getDisplayMetrics();
+        int sw = dm.widthPixels;
+        float d = dm.density;
+        float stackLeft0 = parentLeft(stack) + stack.getLeft();
+
+        float minL = Float.POSITIVE_INFINITY, maxR = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < stack.getChildCount(); i++) {
+            View child = stack.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0.01f
+                    || child.getWidth() <= 0 || child.getHeight() <= 0) continue;
+            String cls = child.getClass().getName();
+            if (!cls.contains("ExpandableNotificationRow") && !cls.contains("MediaHeader")) {
+                continue;
+            }
+            float cl = stackLeft0 + child.getLeft();
+            float cr = cl + child.getWidth();
+            if (cl < minL) minL = cl;
+            if (cr > maxR) maxR = cr;
+        }
+        if (!(maxR > minL)) {
+            View card = MediaCard.sCardGuarded != null ? MediaCard.sCardGuarded : LockLyrics.card();
+            if (card != null && card.isShown() && card.getWidth() > 0 && inside(card, stack)) {
+                float cl = parentLeft(card) + card.getLeft() - stack.getTranslationX();
+                minL = cl;
+                maxR = cl + card.getWidth();
+            } else {
+                minL = stackLeft0;
+                maxR = stackLeft0 + stack.getWidth();
+            }
+        }
+        float contentW = maxR - minL;
+        if (!(contentW > 0f)) return;
+        float shift = PadLayout.notificationShiftX(sw, d, minL, contentW, padLyricsOnRight());
+        float tx = shift * notifK;
+        sNotifTouched.put(stack, Boolean.TRUE);
+        unclipPad(stack);
+        if (Math.abs(stack.getTranslationX() - tx) >= 0.25f) stack.setTranslationX(tx);
     }
 
     /**

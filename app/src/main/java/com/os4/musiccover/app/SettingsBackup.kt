@@ -36,6 +36,7 @@ object SettingsBackup {
     private const val KEY_LYRICS_ROMA = "lyricsRomanisation"
     private const val KEY_LYRICS_ONLINE = "lyricsOnline"
     private const val KEY_LYRICS_ALIGN = "lyricsAlignment"
+    private const val KEY_PAD_LYRIC_SIDE = "padLyricSide"
     private const val KEY_LYRICS_SIZE = "lyricsSize"
     private const val KEY_LYRICS_BG_SIZE = "lyricsBackingSize"
     private const val KEY_LYRICS_TRANS_SIZE = "lyricsTranslationSize"
@@ -84,6 +85,7 @@ object SettingsBackup {
             json.put(KEY_LYRICS_ROMA, module.lyricsRoma)
             json.put(KEY_LYRICS_ONLINE, module.lyricsOnline)
             json.put(KEY_LYRICS_ALIGN, module.lyricsAlign)
+            json.put(KEY_PAD_LYRIC_SIDE, module.padLyricSide)
             json.put(KEY_LYRICS_SIZE, module.lyricSizeSp.toDouble())
             json.put(KEY_LYRICS_BG_SIZE, module.lyricBgSizeSp.toDouble())
             json.put(KEY_LYRICS_TRANS_SIZE, module.lyricTransSizeSp.toDouble())
@@ -175,6 +177,9 @@ object SettingsBackup {
             }
             if (obj.has(KEY_LYRICS_ALIGN)) {
                 ModuleBridge.setLyricsAlign(context, obj.getInt(KEY_LYRICS_ALIGN))
+            }
+            if (obj.has(KEY_PAD_LYRIC_SIDE)) {
+                ModuleBridge.setPadLyricSide(context, obj.getInt(KEY_PAD_LYRIC_SIDE))
             }
             if (obj.has(KEY_LYRICS_SIZE)) {
                 ModuleBridge.setLyricStyle(context, "size", obj.getDouble(KEY_LYRICS_SIZE).toFloat())
