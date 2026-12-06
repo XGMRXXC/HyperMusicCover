@@ -128,6 +128,26 @@ public final class NotifPresence {
     }
 
     /**
+     * Synchronously applies the current notification presence on the main thread so an immediate
+     * clock exit measures the OEM's real post-cover layout on its very first frame.
+     */
+    public static void recheckNow() {
+        final Object panel = sPanel;
+        final Method m = sUpdate;
+        if (panel == null || m == null) return;
+        sCheckedAt = android.os.SystemClock.uptimeMillis();
+        if (wanted(sSystemSays) == shown(panel)) return;
+        sOurs = true;
+        try {
+            m.invoke(null, panel, sSystemSays);
+        } catch (Throwable t) {
+            Xp.w(Main.TAG + "notification presence sync re-throw failed: " + t);
+        } finally {
+            sOurs = false;
+        }
+    }
+
+    /**
      * What the panel itself holds now. Read rather than remembered: the OEM ignores the call
      * off the keyguard (and when the value is unchanged), so what we passed is not always what
      * it has.

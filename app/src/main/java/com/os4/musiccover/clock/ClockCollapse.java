@@ -642,14 +642,44 @@ public final class ClockCollapse {
         sCardTo = 0f;
         sGlassFrom = sGlassP;
         sGlassTo = 0f;
-        sYFrom = currentY(natural);
-        sYTo = exitY(natural);
+        if (sPadSplitOnExit) {
+            // Pad split held the OEM clock at its unobstructed full size (unobstructedClockY or
+            // Float.MAX_VALUE) with notifications suppressed in NotifPresence, while scaling the
+            // drawn clock to fit the half-screen. Walking y back slowly via EXIT_GLYPH_RESPONSE
+            // (or interpolating from Float.MAX_VALUE) leaves m.unit at full unobstructed size while
+            // sT chases m.unit, causing the clock to enlarge and then shrink back once y lands.
+            // Snap the OEM to the normal lock screen's y and notification presence immediately
+            // (after captureFrom() saved the drawn Pad pose) so EXIT interpolates straight to the
+            // real normal lock screen clock.
+            float rawExit = ClockRoom.roomForRowsNow(natural);
+            float targetExit = exitY(natural);
+            float applyNow = (!ClockViews.anchoredStyle() && rawExit >= Float.MAX_VALUE / 2f)
+                    ? Float.MAX_VALUE : targetExit;
+            if (!Float.isNaN(applyNow)) {
+                Main.sHoldY = applyNow;
+            }
+            NotifPresence.recheckNow();
+            if (!Float.isNaN(applyNow)) {
+                Main.applyY(applyNow);
+            }
+            if (!Float.isNaN(targetExit) && applyNow < Float.MAX_VALUE / 2f) {
+                sYFrom = targetExit;
+                sYTo = targetExit;
+            } else {
+                sYFrom = Float.NaN;
+                sYTo = Float.NaN;
+            }
+        } else {
+            sYFrom = currentY(natural);
+            sYTo = exitY(natural);
+        }
         sExitToAod = false;
         // The entry's glyph tail, mirrored. Not by sizing for the full clock first: the glyphs
         // are still squeezed and relatively far wider, and at full height they ran off both
         // edges of the screen (recording 18:44). The pose follows the OEM's live clock instead.
-        start(Phase.EXIT, EXIT_GLYPH_RESPONSE);
-        Xp.log(TAG + "clock: exit y " + Main.r1(sYFrom) + " -> " + Main.r1(sYTo));
+        start(Phase.EXIT, sPadSplitOnExit ? Float.NaN : EXIT_GLYPH_RESPONSE);
+        Xp.log(TAG + "clock: exit y " + Main.r1(sYFrom) + " -> " + Main.r1(sYTo)
+                + (sPadSplitOnExit ? " (padSplit)" : ""));
     }
 
     /** The binder thread heard the keyguard start waking up. */
@@ -1899,13 +1929,15 @@ public final class ClockCollapse {
         Main.sHoldY = null;
         // The face the lock screen was drawn in, kept for a doze latched without a pose of its
         // own. A release is the last moment it is this lock screen's - see sLastCoverY.
-        if (held != null && !Float.isNaN(held)) {
+        if (held != null && !Float.isNaN(held) && held > 0f && held < 20000f) {
             sLastCoverY = held;
             ModuleState.saveStateSoon();
         }
         // Given the rows' room too: applyY is our own write, which the notifY hooks let past
         // roomForRows, and the raw figure squeezed the clock the exit had just landed full.
-        float natural = exitY(naturalY());
+        float rawNatural = ClockRoom.roomForRowsNow(naturalY());
+        float natural = (!ClockViews.anchoredStyle() && rawNatural >= Float.MAX_VALUE / 2f)
+                ? Float.MAX_VALUE : exitY(naturalY());
         if (held != null && !Float.isNaN(natural)) Main.applyY(natural);
         // The cover no longer asks for the notification layout; the rows decide again.
         NotifPresence.recheck(true);
