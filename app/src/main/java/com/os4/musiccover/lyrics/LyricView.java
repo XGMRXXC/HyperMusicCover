@@ -496,6 +496,13 @@ final class LyricView extends View {
         return ClockCollapse.padSplit();
     }
 
+    /** Effective lyric alignment (0 left, 1 center, 2 right) for the current layout mode. */
+    private int effectiveAlign(boolean padSplit, boolean padRight) {
+        int normal = Settings.LYRIC_ALIGN.get();
+        if (!padSplit) return normal;
+        return PadLayout.resolvePadLyricAlign(Settings.PAD_LYRIC_ALIGN.get(), normal, padRight);
+    }
+
     /** Horizontal centre of the active lyrics column, in this view's pixels. */
     private float homeX() {
         return builtPadSplit && colWidth > 0 ? sidePx + colWidth * 0.5f : getWidth() / 2f;
@@ -635,6 +642,8 @@ final class LyricView extends View {
         // Leaving, the lines are frozen like the band below: switching the lyrics off empties
         // them, and laying the empty set out at once cut the lines off in one frame instead of
         // letting them fade.
+        boolean padSplitNow = isPadSplit();
+        boolean padRightNow = ClockCollapse.padLyricsOnRight();
         if (getWidth() > 0 && (LockLyrics.version() != version || getWidth() != layoutWidth
                 // The translation switch changes the layout, not just the drawing: it takes a
                 // row out from under every line, so it is asked for the same way a new lyric set
@@ -643,9 +652,9 @@ final class LyricView extends View {
                 || LockLyrics.below() != builtTrans
                 // The alignment is in the layout too, and asked for the same way: against what
                 // the layout in use was built with, not against the field.
-                || Settings.LYRIC_ALIGN.get() != builtAlign
-                || isPadSplit() != builtPadSplit
-                || (isPadSplit() && ClockCollapse.padLyricsOnRight() != builtPadRight)
+                || effectiveAlign(padSplitNow, padRightNow) != builtAlign
+                || padSplitNow != builtPadSplit
+                || (padSplitNow && padRightNow != builtPadRight)
                 || !Settings.LYRIC_STYLE.get().sameLayout(layoutStyle))
                 && (LockLyrics.wantsAttached() || show == 0f)) {
             if (layOut()) {
@@ -1605,9 +1614,9 @@ final class LyricView extends View {
         final int v = LockLyrics.version();
         final int width = getWidth();
         final int transOn = LockLyrics.below();
-        final int alignOn = Settings.LYRIC_ALIGN.get();
         final boolean padSplit = isPadSplit();
         final boolean padRight = ClockCollapse.padLyricsOnRight();
+        final int alignOn = effectiveAlign(padSplit, padRight);
         final LyricStyle style = Settings.LYRIC_STYLE.get();
         final List<LyricLine> ls = LockLyrics.lines();
         if (!ls.isEmpty() && v == wantVersion && width == wantWidth && transOn == wantTrans
@@ -1675,11 +1684,13 @@ final class LyricView extends View {
                         wantStyle = null;
                         // Stale by the time it landed, or asked for and then frozen by the lyrics
                         // being switched off: the next step asks again when it is due.
+                        boolean curPadSplit = isPadSplit();
+                        boolean curPadRight = ClockCollapse.padLyricsOnRight();
                         if (v != LockLyrics.version() || width != getWidth()
                                 || transOn != LockLyrics.below()
-                                || alignOn != Settings.LYRIC_ALIGN.get()
-                                || padSplit != isPadSplit()
-                                || (padSplit && padRight != ClockCollapse.padLyricsOnRight())
+                                || alignOn != effectiveAlign(curPadSplit, curPadRight)
+                                || padSplit != curPadSplit
+                                || (padSplit && padRight != curPadRight)
                                 || !style.sameLayout(Settings.LYRIC_STYLE.get())
                                 || !LockLyrics.wantsAttached()) {
                             return;

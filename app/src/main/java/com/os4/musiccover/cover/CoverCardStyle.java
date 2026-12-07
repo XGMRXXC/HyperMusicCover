@@ -186,6 +186,30 @@ public final class CoverCardStyle {
         return new Rect(x, y, side);
     }
 
+    /**
+     * Places the square cover on Pad landscape according to a horizontal slot:
+     * {@code 0} left half, {@code 1} screen center, {@code 2} right half.
+     */
+    public Rect placeInPadSlot(float width, float height, float density,
+                               float topBound, float bottomBound, int slot) {
+        if (slot == 0) return placeInHalf(width, height, density, topBound, bottomBound, false);
+        if (slot == 2) return placeInHalf(width, height, density, topBound, bottomBound, true);
+        if (!(width > 0f && height > 0f && density > 0f)
+                || !Float.isFinite(width) || !Float.isFinite(height)
+                || !Float.isFinite(density)
+                || !Float.isFinite(topBound) || !Float.isFinite(bottomBound)) return null;
+        float gap = GAP_DP * density;
+        float halfW = width * 0.5f;
+        float top = Math.max(0f, topBound) + gap;
+        float bottom = Math.min(height, bottomBound) - gap;
+        float room = Math.min(halfW - 2f * gap, bottom - top);
+        float least = 96f * density;
+        if (room < least || !Float.isFinite(room)) return null;
+        float side = Math.max(least, room * fill);
+        float y = top + (bottom - top - side) * pos;
+        return new Rect((width - side) * 0.5f, y, side);
+    }
+
     public static final class Rect {
         public final float x, y, side;
         public Rect(float x, float y, float side) {

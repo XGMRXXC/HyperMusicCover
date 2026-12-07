@@ -87,6 +87,7 @@ internal fun CoverPageView(
     // defaults: a page opened while SystemUI is away has to show the settings it will apply.
     var module by remember { mutableStateOf(ModuleBridge.initialState()) }
     var group by remember { mutableIntStateOf(0) }
+    var previewIslandBias by remember { mutableStateOf(false) }
     val migrated by SettingsStore.migratedState.collectAsState()
 
     // Re-asked until it answers: this screen is reached straight after "重启全部作用域" as often
@@ -155,7 +156,11 @@ internal fun CoverPageView(
         stringResource(R.string.cover_clock_section),
         stringResource(R.string.card_section),
         stringResource(R.string.lyrics_section),
+        stringResource(R.string.pad_section),
     )
+    val coverInIsland = remember(module.miniConfig) {
+        JSONObject(module.miniConfig).optBoolean(MiniPlayerConfig.COVER_IN_ISLAND)
+    }
 
     PageScaffold(
         title = stringResource(R.string.features_cover_title),
@@ -174,7 +179,7 @@ internal fun CoverPageView(
             AppCard(Modifier.firstCard()) {
                 CoverDemo(
                     coverStyle = module.coverStyle,
-                    bias = module.bias,
+                    bias = if (previewIslandBias && coverInIsland) module.islandBias else module.bias,
                     clockSize = module.clockSize,
                     aodBigClock = module.aodBigClock,
                     modifier = Modifier.padding(top = 16.dp),
@@ -216,12 +221,18 @@ internal fun CoverPageView(
                                 },
                             )
                             FoldUnder(module.coverFeature, settled = enabled) {
-                                CoverGroup(enabled, module) { module = it }
+                                CoverGroup(
+                                    enabled = enabled,
+                                    module = module,
+                                    coverInIsland = coverInIsland,
+                                    onPreviewIslandBias = { previewIslandBias = it },
+                                ) { module = it }
                             }
                             ClockGroup(enabled, module.coverFeature, module) { module = it }
                         }
                         1 -> CardGroup(enabled, module) { module = it }
-                        else -> LyricsGroup(coverOn, module) { module = it }
+                        2 -> LyricsGroup(coverOn, module) { module = it }
+                        else -> PadGroup(coverOn, module) { module = it }
                     }
                 }
             }
@@ -245,6 +256,8 @@ internal fun CoverPageView(
 private fun CoverGroup(
     enabled: Boolean,
     module: ModuleBridge.State,
+    coverInIsland: Boolean,
+    onPreviewIslandBias: (Boolean) -> Unit,
     onChange: (ModuleBridge.State) -> Unit,
 ) {
     val context = LocalContext.current
@@ -299,10 +312,24 @@ private fun CoverGroup(
                 valueRange = 0f..1f,
                 enabled = enabled,
                 onValueChange = {
+                    onPreviewIslandBias(false)
                     onChange(module.copy(bias = it))
                     ModuleBridge.setBias(context, it)
                 },
             )
+            if (coverInIsland) {
+                ValueSlider(
+                    title = stringResource(R.string.cover_island_bias),
+                    value = module.islandBias,
+                    valueRange = 0f..1f,
+                    enabled = enabled,
+                    onValueChange = {
+                        onPreviewIslandBias(true)
+                        onChange(module.copy(islandBias = it))
+                        ModuleBridge.setIslandBias(context, it)
+                    },
+                )
+            }
         }
         // Moved here off the islands' page (2026-10-09): what it decides is when the cover opens
         // by itself, which is this page's subject rather than the row's. The value is still the
@@ -537,6 +564,85 @@ private fun LyricsGroup(
                 ModuleBridge.setAodBigClock(context, it)
             },
         )
+    }
+}
+
+@Composable
+private fun PadGroup(
+    enabled: Boolean,
+    module: ModuleBridge.State,
+    onChange: (ModuleBridge.State) -> Unit,
+) {
+    val context = LocalContext.current
+    Column {
+        SwitchPreference(
+            title = stringResource(R.string.lyrics_pad_landscape),
+            summary = stringResource(R.string.lyrics_pad_landscape_summary),
+            checked = module.padLandscape,
+            enabled = enabled,
+            onCheckedChange = {
+                onChange(module.copy(padLandscape = it))
+                ModuleBridge.setPadLandscape(context, it)
+            },
+        )
+        FoldUnder(module.padLandscape, settled = enabled) {
+            Column {
+                AppDropdownPreference(
+                    title = stringResource(R.string.lyrics_pad_side),
+                    items = listOf(
+                        stringResource(R.string.lyrics_pad_side_left),
+                        stringResource(R.string.lyrics_pad_side_right),
+                    ),
+                    selectedIndex = module.padLyricSide.coerceIn(0, 1),
+                    enabled = enabled,
+                    onSelectedIndexChange = {
+                        onChange(module.copy(padLyricSide = it))
+                        ModuleBridge.setPadLyricSide(context, it)
+                    },
+                )
+                AppDropdownPreference(
+                    title = stringResource(R.string.pad_lyric_align),
+                    items = listOf(
+                        stringResource(R.string.lyrics_align_left),
+                        stringResource(R.string.lyrics_align_center),
+                        stringResource(R.string.lyrics_align_right),
+                        stringResource(R.string.pad_lyric_align_follow),
+                        stringResource(R.string.pad_auto),
+                    ),
+                    selectedIndex = module.padLyricAlign.coerceIn(0, 4),
+                    enabled = enabled,
+                    onSelectedIndexChange = {
+                        onChange(module.copy(padLyricAlign = it))
+                        ModuleBridge.setPadLyricAlign(context, it)
+                    },
+                )
+                AppDropdownPreference(
+                    title = stringResource(R.string.pad_cover_pos),
+                    items = listOf(
+                        stringResource(R.string.lyrics_align_left),
+                        stringResource(R.string.lyrics_align_center),
+                        stringResource(R.string.lyrics_align_right),
+                        stringResource(R.string.pad_auto),
+                    ),
+                    selectedIndex = module.padCoverPos.coerceIn(0, 3),
+                    enabled = enabled,
+                    onSelectedIndexChange = {
+                        onChange(module.copy(padCoverPos = it))
+                        ModuleBridge.setPadCoverPos(context, it)
+                    },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.lyrics_pad_expand),
+                    summary = stringResource(R.string.lyrics_pad_expand_summary),
+                    checked = module.padLyricExpand,
+                    enabled = enabled,
+                    onCheckedChange = {
+                        onChange(module.copy(padLyricExpand = it))
+                        ModuleBridge.setPadLyricExpand(context, it)
+                    },
+                )
+            }
+        }
     }
 }
 

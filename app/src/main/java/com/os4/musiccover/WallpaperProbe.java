@@ -1665,7 +1665,11 @@ public class WallpaperProbe {
                         if (i.getBooleanExtra("clear", false)) PaletteCache.clear();
                         setResultData(PaletteCache.describe());
                     } else if ("vidbias".equals(op)) {
-                        WallpaperVideo.setBias(i.getFloatExtra("bias", 0.25f));
+                        WallpaperVideo.setPlacement(
+                                i.getFloatExtra("bias", 0.25f),
+                                i.getFloatExtra("xbias", 0.5f),
+                                i.getIntExtra("vw", 0),
+                                i.getIntExtra("vh", 0));
                     } else if ("vidtex".equals(op)) {
                         // The motion-cover experiment, see WallpaperVideo. `--ez on false`
                         // stops it; `--ez stats true` only reports (and restarts the counters).
@@ -1682,17 +1686,26 @@ public class WallpaperProbe {
                                 path = CoverStore.video(c).getPath();
                             }
                             float bias = i.getFloatExtra("bias", -1f);
-                            if (bias < 0f) {
-                                bias = 0.25f;
+                            float xBias = i.getFloatExtra("xbias", Float.NaN);
+                            int vw = i.getIntExtra("vw", 0);
+                            int vh = i.getIntExtra("vh", 0);
+                            if (bias < 0f || !Float.isFinite(xBias) || vw <= 0 || vh <= 0) {
                                 try {
                                     CoverCompose.Source s = CoverCompose.readSource(
                                             CoverStore.source(c));
-                                    if (s != null) bias = s.bias;
+                                    if (s != null) {
+                                        if (bias < 0f) bias = s.bias;
+                                        if (!Float.isFinite(xBias)) xBias = s.xBias;
+                                        if (vw <= 0) vw = s.w;
+                                        if (vh <= 0) vh = s.h;
+                                    }
                                 } catch (Throwable ignored) {
                                 }
                             }
-                            WallpaperVideo.start(c, path, bias);
-                            setResultData("on " + path + " bias=" + bias
+                            if (bias < 0f) bias = 0.25f;
+                            if (!Float.isFinite(xBias)) xBias = 0.5f;
+                            WallpaperVideo.start(c, path, bias, xBias, vw, vh);
+                            setResultData("on " + path + " bias=" + bias + " xBias=" + xBias
                                     + " (filesDir " + c.getFilesDir() + ")");
                         }
                     } else if ("nofrost".equals(op)) {

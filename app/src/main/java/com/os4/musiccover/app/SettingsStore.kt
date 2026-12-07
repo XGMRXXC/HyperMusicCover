@@ -215,6 +215,7 @@ object SettingsStore {
         return state.copy(
             coverFeature = p.getBoolean(SettingSpec.COVER_FEATURE.key, state.coverFeature),
             bias = p.getFloat(SettingSpec.BIAS.key, state.bias),
+            islandBias = p.getFloat(SettingSpec.ISLAND_BIAS.key, state.islandBias),
             coverStyle = p.getInt(SettingSpec.COVER_STYLE.key, state.coverStyle),
             clockHeightDp = p.getFloat(SettingSpec.CLOCK_HEIGHT.key, state.clockHeightDp),
             clockSize = if (p.contains(SettingSpec.CLOCK_SIZE.key)) {
@@ -243,6 +244,8 @@ object SettingsStore {
             lyricsAlign = p.getInt(SettingSpec.LYRIC_ALIGN.key, state.lyricsAlign),
             padLandscape = p.getBoolean(SettingSpec.PAD_LANDSCAPE.key, state.padLandscape),
             padLyricSide = p.getInt(SettingSpec.PAD_LYRIC_SIDE.key, state.padLyricSide),
+            padLyricAlign = p.getInt(SettingSpec.PAD_LYRIC_ALIGN.key, state.padLyricAlign),
+            padCoverPos = p.getInt(SettingSpec.PAD_COVER_POS.key, state.padCoverPos),
             padLyricExpand = p.getBoolean(SettingSpec.PAD_LYRIC_EXPAND.key, state.padLyricExpand),
             lyricSizeSp = p.getFloat(SettingSpec.LYRIC_SIZE.key, state.lyricSizeSp),
             lyricBgSizeSp = p.getFloat(SettingSpec.LYRIC_BG_SIZE.key, state.lyricBgSizeSp),

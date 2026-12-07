@@ -54,6 +54,7 @@ object ModuleBridge {
         /** 启用音乐锁屏封面. On for a module too old to report it: it had no way to turn off. */
         val coverFeature: Boolean = SettingSpec.COVER_FEATURE.defBool,
         val bias: Float = SettingSpec.BIAS.defFloat,
+        val islandBias: Float = SettingSpec.ISLAND_BIAS.defFloat,
         val coverStyle: Int = SettingSpec.COVER_STYLE.defInt,
         /**
          * The square's side as a share of the room between the clock and the media card, and
@@ -156,6 +157,10 @@ object ModuleBridge {
         val padLandscape: Boolean = SettingSpec.PAD_LANDSCAPE.defBool,
         /** Pad landscape split lyrics side: 0 left (clock + notifications right), 1 right. */
         val padLyricSide: Int = SettingSpec.PAD_LYRIC_SIDE.defInt,
+        /** Pad landscape lyrics alignment: 0 left, 1 center, 2 right, 3 follow normal, 4 auto. */
+        val padLyricAlign: Int = SettingSpec.PAD_LYRIC_ALIGN.defInt,
+        /** Pad landscape cover horizontal position: 0 left, 1 center, 2 right, 3 auto. */
+        val padCoverPos: Int = SettingSpec.PAD_COVER_POS.defInt,
         /** Expand Pad landscape lyrics band toward top/bottom edges. */
         val padLyricExpand: Boolean = SettingSpec.PAD_LYRIC_EXPAND.defBool,
         /** The lyric band's height as a share of the room between the clock and the card. */
@@ -488,6 +493,11 @@ object ModuleBridge {
     fun setBias(context: Context, v: Float) =
         setting(context, SettingSpec.BIAS, v) { send(context, "bias") { putExtra("v", v) } }
 
+    fun setIslandBias(context: Context, v: Float) =
+        setting(context, SettingSpec.ISLAND_BIAS, v) {
+            send(context, "islandbias") { putExtra("v", v) }
+        }
+
     fun setCoverStyle(context: Context, key: String, value: Float) {
         val replay = {
             send(context, "coverstyle") {
@@ -629,6 +639,16 @@ object ModuleBridge {
     fun setPadLyricSide(context: Context, side: Int) =
         setting(context, SettingSpec.PAD_LYRIC_SIDE, side) {
             send(context, "padlyricside") { putExtra("v", side) }
+        }
+
+    fun setPadLyricAlign(context: Context, mode: Int) =
+        setting(context, SettingSpec.PAD_LYRIC_ALIGN, mode) {
+            send(context, "padlyricalign") { putExtra("v", mode) }
+        }
+
+    fun setPadCoverPos(context: Context, pos: Int) =
+        setting(context, SettingSpec.PAD_COVER_POS, pos) {
+            send(context, "padcoverpos") { putExtra("v", pos) }
         }
 
     fun setPadLyricExpand(context: Context, on: Boolean) =
@@ -1159,6 +1179,7 @@ object ModuleBridge {
             auto = b.getBoolean(SettingSpec.AUTO.key, false),
             coverFeature = b.bool(SettingSpec.COVER_FEATURE),
             bias = b.real(SettingSpec.BIAS),
+            islandBias = b.real(SettingSpec.ISLAND_BIAS),
             coverStyle = b.int(SettingSpec.COVER_STYLE),
             coverCardFill = b.real(SettingSpec.COVER_CARD_FILL),
             coverCardPos = b.real(SettingSpec.COVER_CARD_POS),
@@ -1197,6 +1218,8 @@ object ModuleBridge {
             lyricsAlign = b.int(SettingSpec.LYRIC_ALIGN),
             padLandscape = b.bool(SettingSpec.PAD_LANDSCAPE),
             padLyricSide = b.int(SettingSpec.PAD_LYRIC_SIDE),
+            padLyricAlign = b.int(SettingSpec.PAD_LYRIC_ALIGN),
+            padCoverPos = b.int(SettingSpec.PAD_COVER_POS),
             padLyricExpand = b.bool(SettingSpec.PAD_LYRIC_EXPAND),
             lyricFill = b.real(SettingSpec.LYRIC_FILL),
             lyricPos = b.real(SettingSpec.LYRIC_POS),

@@ -21,20 +21,28 @@ public final class CoverCompose {
 
     /** "MCSR", then a version, so a file written by another build is refused rather than misread. */
     private static final int MAGIC = 0x4D435352;
-    private static final int VERSION = 1;
-    private static final int HEADER_INTS = 7;
+    private static final int VERSION_V1 = 1;
+    private static final int VERSION = 2;
+    private static final int HEADER_INTS_V1 = 7;
+    private static final int HEADER_INTS = 8;
 
     /** What a hand-over file holds: the source and everything the composition depends on. */
     public static final class Source {
         public final Bitmap src;
         public final int w, h;
         public final float bias;
+        public final float xBias;
 
         public Source(Bitmap src, int w, int h, float bias) {
+            this(src, w, h, bias, 0.5f);
+        }
+
+        public Source(Bitmap src, int w, int h, float bias, float xBias) {
             this.src = src;
             this.w = w;
             this.h = h;
             this.bias = bias;
+            this.xBias = Float.isFinite(xBias) ? Math.max(0f, Math.min(1f, xBias)) : 0.5f;
         }
     }
 
@@ -68,13 +76,19 @@ public final class CoverCompose {
      */
     public static void writeSource(java.io.File dest, Bitmap src, int w, int h, float bias)
             throws java.io.IOException {
+        writeSource(dest, src, w, h, bias, 0.5f);
+    }
+
+    public static void writeSource(java.io.File dest, Bitmap src, int w, int h, float bias,
+                                   float xBias) throws java.io.IOException {
         int n = src.getByteCount();
         java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocateDirect(HEADER_INTS * 4 + 4 + n);
         buf.putInt(MAGIC).putInt(VERSION)
                 .putInt(src.getWidth()).putInt(src.getHeight())
                 .putInt(w).putInt(h)
                 .putInt(colorSpaceIndex(src))
-                .putFloat(bias);
+                .putFloat(bias)
+                .putFloat(Float.isFinite(xBias) ? Math.max(0f, Math.min(1f, xBias)) : 0.5f);
         src.copyPixelsToBuffer(buf);
         buf.flip();
         java.io.File tmp = new java.io.File(dest.getPath() + ".tmp");
@@ -101,11 +115,15 @@ public final class CoverCompose {
                 // read it all
             }
             buf.flip();
-            if (buf.remaining() < HEADER_INTS * 4 + 4) return null;
-            if (buf.getInt() != MAGIC || buf.getInt() != VERSION) return null;
+            if (buf.remaining() < HEADER_INTS_V1 * 4 + 4) return null;
+            if (buf.getInt() != MAGIC) return null;
+            int ver = buf.getInt();
+            if (ver != VERSION_V1 && ver != VERSION) return null;
+            if (ver == VERSION && buf.remaining() < (HEADER_INTS - 2) * 4 + 4) return null;
             int sw = buf.getInt(), sh = buf.getInt(), w = buf.getInt(), h = buf.getInt();
             int cs = buf.getInt();
             float bias = buf.getFloat();
+            float xBias = ver == VERSION ? buf.getFloat() : 0.5f;
             if (sw <= 0 || sh <= 0 || w <= 0 || h <= 0
                     || buf.remaining() < (long) sw * sh * 4) {
                 return null;
@@ -113,7 +131,7 @@ public final class CoverCompose {
             Bitmap src = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888, true,
                     colorSpaceAt(cs));
             src.copyPixelsFromBuffer(buf);
-            return new Source(src, w, h, bias);
+            return new Source(src, w, h, bias, xBias);
         } finally {
             in.close();
         }
@@ -147,14 +165,27 @@ public final class CoverCompose {
      * stretched past screen bounds, and fills remaining margins on both axes with mirrored blur.
      */
     public static Bitmap composeWallpaper(final Bitmap src, final int w, int h, float bias) {
-        return composeWallpaper(src, w, h, w, h, bias);
+        return composeWallpaper(src, w, h, w, h, bias, 0.5f);
+    }
+
+    public static Bitmap composeWallpaper(final Bitmap src, final int w, int h,
+                                          float bias, float xBias) {
+        return composeWallpaper(src, w, h, w, h, bias, xBias);
     }
 
     /** Variant that knows the screen viewport dimensions separately from texture dimensions. */
     public static Bitmap composeWallpaper(final Bitmap src, final int w, final int h,
                                           final int viewportW, final int viewportH, float bias) {
+        return composeWallpaper(src, w, h, viewportW, viewportH, bias, 0.5f);
+    }
+
+    /** Variant with explicit viewport dimensions and horizontal placement bias. */
+    public static Bitmap composeWallpaper(final Bitmap src, final int w, final int h,
+                                          final int viewportW, final int viewportH,
+                                          float bias, float xBias) {
         final float[] rect = new float[4];
-        if (!sharpBandRect(src.getWidth(), src.getHeight(), w, h, viewportW, viewportH, bias, rect)) {
+        if (!sharpBandRect(src.getWidth(), src.getHeight(), w, h, viewportW, viewportH,
+                bias, xBias, rect)) {
             return full(w, h, cv -> {});
         }
         final float left = rect[0], top = rect[1], bandW = rect[2], bandH = rect[3];
@@ -184,7 +215,15 @@ public final class CoverCompose {
      */
     public static boolean sharpBandRect(int srcW, int srcH, int canvasW, int canvasH,
                                         int viewportW, int viewportH, float bias, float[] out) {
-        return PadLayout.coverBandRect(srcW, srcH, canvasW, canvasH, viewportW, viewportH, bias, out);
+        return PadLayout.coverBandRect(srcW, srcH, canvasW, canvasH, viewportW, viewportH,
+                bias, 0.5f, out);
+    }
+
+    public static boolean sharpBandRect(int srcW, int srcH, int canvasW, int canvasH,
+                                        int viewportW, int viewportH, float bias, float xBias,
+                                        float[] out) {
+        return PadLayout.coverBandRect(srcW, srcH, canvasW, canvasH, viewportW, viewportH,
+                bias, xBias, out);
     }
 
     /** Card mode uses the same mirrored, softened artwork as the full-cover backdrop. */
@@ -297,24 +336,30 @@ public final class CoverCompose {
         m.postTranslate(left, top);
         art.setLocalMatrix(m);
         android.graphics.Shader shader = art;
-        boolean featherVert = top > 0 || top + bandH < canvasH;
+        boolean featherTop = top > 1;
+        boolean featherBottom = top + bandH < canvasH - 1;
         int featherY = Math.min(240, Math.round(bandH / 4f));
-        if (featherVert && featherY > 0 && featherY * 2 <= bandH) {
+        if ((featherTop || featherBottom) && featherY > 0 && featherY * 2 <= bandH) {
             float f = featherY / (float) bandH;
+            int cTop = featherTop ? 0x00000000 : 0xFF000000;
+            int cBottom = featherBottom ? 0x00000000 : 0xFF000000;
             android.graphics.LinearGradient ramp = new android.graphics.LinearGradient(
                     0f, top, 0f, top + bandH,
-                    new int[]{0x00000000, 0xFF000000, 0xFF000000, 0x00000000},
+                    new int[]{cTop, 0xFF000000, 0xFF000000, cBottom},
                     new float[]{0f, f, 1f - f, 1f}, android.graphics.Shader.TileMode.CLAMP);
             shader = new android.graphics.ComposeShader(shader, ramp,
                     android.graphics.PorterDuff.Mode.DST_IN);
         }
-        boolean featherHoriz = left > 0 || left + bandW < canvasW;
+        boolean featherLeft = left > 1;
+        boolean featherRight = left + bandW < canvasW - 1;
         int featherX = Math.min(240, Math.round(bandW / 4f));
-        if (featherHoriz && featherX > 0 && featherX * 2 <= bandW) {
+        if ((featherLeft || featherRight) && featherX > 0 && featherX * 2 <= bandW) {
             float f = featherX / (float) bandW;
+            int cLeft = featherLeft ? 0x00000000 : 0xFF000000;
+            int cRight = featherRight ? 0x00000000 : 0xFF000000;
             android.graphics.LinearGradient rampX = new android.graphics.LinearGradient(
                     left, 0f, left + bandW, 0f,
-                    new int[]{0x00000000, 0xFF000000, 0xFF000000, 0x00000000},
+                    new int[]{cLeft, 0xFF000000, 0xFF000000, cRight},
                     new float[]{0f, f, 1f - f, 1f}, android.graphics.Shader.TileMode.CLAMP);
             shader = new android.graphics.ComposeShader(shader, rampX,
                     android.graphics.PorterDuff.Mode.DST_IN);
@@ -348,7 +393,11 @@ public final class CoverCompose {
      * over the backdrop, which is applied here so the two paths agree.
      */
     static Bitmap frostedFor(Bitmap src, int w, int h, float bias) {
-        Bitmap small = frostedSmallFor(src, w, h, bias);
+        return frostedFor(src, w, h, bias, 0.5f);
+    }
+
+    static Bitmap frostedFor(Bitmap src, int w, int h, float bias, float xBias) {
+        Bitmap small = frostedSmallFor(src, w, h, w, h, bias, xBias);
         Bitmap out = stretchFrosted(small, w, h);
         small.recycle();
         return out;
@@ -360,13 +409,19 @@ public final class CoverCompose {
      * frosted cover is one stretch away (stretchFrosted) instead of a blur.
      */
     public static Bitmap frostedSmallFor(Bitmap src, int w, int h, float bias) {
-        return frostedSmallFor(src, w, h, w, h, bias);
+        return frostedSmallFor(src, w, h, w, h, bias, 0.5f);
     }
 
     public static Bitmap frostedSmallFor(Bitmap src, int w, int h,
                                          int viewportW, int viewportH, float bias) {
+        return frostedSmallFor(src, w, h, viewportW, viewportH, bias, 0.5f);
+    }
+
+    public static Bitmap frostedSmallFor(Bitmap src, int w, int h,
+                                         int viewportW, int viewportH, float bias, float xBias) {
         float[] rect = new float[4];
-        if (!sharpBandRect(src.getWidth(), src.getHeight(), w, h, viewportW, viewportH, bias, rect)) {
+        if (!sharpBandRect(src.getWidth(), src.getHeight(), w, h, viewportW, viewportH,
+                bias, xBias, rect)) {
             return Bitmap.createBitmap(Math.max(1, w / 4), Math.max(1, h / 4), Bitmap.Config.ARGB_8888);
         }
         Bitmap bg = mirroredBackground(src, w, h, rect[0], rect[1], rect[2], rect[3]);
@@ -484,6 +539,7 @@ public final class CoverCompose {
         k = 31 * k + s.w;
         k = 31 * k + s.h;
         k = 31 * k + Float.floatToIntBits(s.bias);
+        k = 31 * k + Float.floatToIntBits(s.xBias);
         return 31 * k + (cardMode ? 1 : 0);
     }
 

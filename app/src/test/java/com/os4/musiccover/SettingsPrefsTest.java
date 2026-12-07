@@ -32,7 +32,7 @@ public class SettingsPrefsTest {
             else out.add(e.spec.key);
         }
         assertEquals(NOT_KEPT, out);
-        assertEquals(33, kept.size());
+        assertEquals(36, kept.size());
     }
 
     @Test

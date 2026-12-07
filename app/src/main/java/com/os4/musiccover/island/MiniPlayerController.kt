@@ -2748,6 +2748,7 @@ internal class MiniPlayerController(
         nativeSuppressionRequested = suppress
         if (suppress) updateHeader()
         else if (wasRequested || suppressedHeaders.hasOverrides) restoreHeader()
+        if (wasRequested != suppress) Main.onIslandCoverStateChanged()
     }
 
     override fun ensureNativeHeaderVisible() {

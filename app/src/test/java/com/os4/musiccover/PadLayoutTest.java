@@ -219,4 +219,51 @@ public class PadLayoutTest {
         assertEquals((2136f - expectedSide) * 0.5f, out[0], 1f);
         assertEquals((3200f - expectedSide) * 0.5f, out[1], 1f);
     }
+
+    @Test
+    public void resolvesPadLyricAlignAndCoverPositionModes() {
+        // Explicit left / center / right override normal align.
+        assertEquals(0, PadLayout.resolvePadLyricAlign(PadLayout.PAD_ALIGN_LEFT, 2, true));
+        assertEquals(1, PadLayout.resolvePadLyricAlign(PadLayout.PAD_ALIGN_CENTER, 0, false));
+        assertEquals(2, PadLayout.resolvePadLyricAlign(PadLayout.PAD_ALIGN_RIGHT, 0, false));
+        // Follow normal mode mirrors normalAlign regardless of side.
+        assertEquals(1, PadLayout.resolvePadLyricAlign(PadLayout.PAD_ALIGN_FOLLOW_NORMAL, 1, false));
+        assertEquals(2, PadLayout.resolvePadLyricAlign(PadLayout.PAD_ALIGN_FOLLOW_NORMAL, 2, true));
+        // Auto aligns left when lyrics on left, right when lyrics on right.
+        assertEquals(0, PadLayout.resolvePadLyricAlign(PadLayout.PAD_ALIGN_AUTO, 1, false));
+        assertEquals(2, PadLayout.resolvePadLyricAlign(PadLayout.PAD_ALIGN_AUTO, 1, true));
+
+        // Cover horizontal bias & slot resolution (including default Auto mode).
+        assertEquals(PadLayout.COVER_POS_LEFT,
+                PadLayout.resolvePadCoverSlot(PadLayout.COVER_POS_AUTO, false));
+        assertEquals(PadLayout.COVER_POS_RIGHT,
+                PadLayout.resolvePadCoverSlot(PadLayout.COVER_POS_AUTO, true));
+        assertEquals(0f, PadLayout.resolvePadCoverXBias(PadLayout.COVER_POS_LEFT, true), 0.001f);
+        assertEquals(0.5f, PadLayout.resolvePadCoverXBias(PadLayout.COVER_POS_CENTER, true), 0.001f);
+        assertEquals(1f, PadLayout.resolvePadCoverXBias(PadLayout.COVER_POS_RIGHT, false), 0.001f);
+        assertEquals(0f, PadLayout.resolvePadCoverXBias(PadLayout.COVER_POS_AUTO, false), 0.001f);
+        assertEquals(1f, PadLayout.resolvePadCoverXBias(PadLayout.COVER_POS_AUTO, true), 0.001f);
+
+        // Full-screen coverBandRect honours horizontal bias on landscape Pad (3200x2136, 1:1 art).
+        float[] out = new float[4];
+        assertTrue(PadLayout.coverBandRect(512, 512, 3200, 2136, 3200, 2136, 0.34f, 0f, out));
+        assertEquals(0f, out[0], 0.5f);
+        assertEquals(2136f, out[2], 0.5f);
+
+        assertTrue(PadLayout.coverBandRect(512, 512, 3200, 2136, 3200, 2136, 0.34f, 1f, out));
+        assertEquals(3200f - 2136f, out[0], 0.5f);
+        assertEquals(2136f, out[2], 0.5f);
+
+        // Square cover placeInPadSlot places left, center, and right cleanly.
+        CoverCardStyle style = CoverCardStyle.defaults().with("mode", CoverCardStyle.CARD);
+        CoverCardStyle.Rect rL = style.placeInPadSlot(3200f, 2136f, 2.5f, 171f, 1965f, 0);
+        CoverCardStyle.Rect rC = style.placeInPadSlot(3200f, 2136f, 2.5f, 171f, 1965f, 1);
+        CoverCardStyle.Rect rR = style.placeInPadSlot(3200f, 2136f, 2.5f, 171f, 1965f, 2);
+        assertNotNull(rL);
+        assertNotNull(rC);
+        assertNotNull(rR);
+        assertEquals(800f, rL.x + rL.side * 0.5f, 0.5f);
+        assertEquals(1600f, rC.x + rC.side * 0.5f, 0.5f);
+        assertEquals(2400f, rR.x + rR.side * 0.5f, 0.5f);
+    }
 }

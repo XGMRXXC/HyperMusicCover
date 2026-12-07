@@ -9,6 +9,7 @@
     <string name="about_feedback">Feedback</string>
     <string name="about_feedback_summary">https://github.com/zyl6932/HyperMusicCover/issues</string>
     <string name="cover_bias">Vertical position</string>
+    <string name="cover_island_bias">Vertical position (island mode)</string>
     <string name="cover_motion">Motion cover</string>
     <string name="cover_motion_on_data">Download on mobile data</string>
     <string name="cover_enabled">Enable lock screen music cover</string>
@@ -18,6 +19,7 @@
     <string name="cover_style_keep">Keep wallpaper</string>
     <string name="cover_clock_section">Cover &amp; clock</string>
     <string name="lyrics_section">Lyrics</string>
+    <string name="pad_section">Pad</string>
     <string name="clock_size">Clock size</string>
     <string name="clock_force_colon">Always show the clock colon</string>
     <string name="clock_force_colon_summary">No effect on some styles</string>
@@ -203,6 +205,10 @@
     <string name="lyrics_pad_side">Pad landscape lyric side</string>
     <string name="lyrics_pad_side_left">Left</string>
     <string name="lyrics_pad_side_right">Right</string>
+    <string name="pad_lyric_align">Landscape lyric alignment</string>
+    <string name="pad_lyric_align_follow">Follow default</string>
+    <string name="pad_cover_pos">Cover position</string>
+    <string name="pad_auto">Auto</string>
     <string name="lyrics_pad_expand">Expand lyric vertical area</string>
     <string name="lyrics_pad_expand_summary">Extend lyrics vertically with comfortable top/bottom margins independent of clock and notifications</string>
     <string name="lyrics_hdr">HDR highlight</string>

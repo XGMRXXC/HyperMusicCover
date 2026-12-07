@@ -19,6 +19,7 @@ import org.json.JSONObject
 object SettingsBackup {
 
     private const val KEY_BIAS = "coverBias"
+    private const val KEY_ISLAND_BIAS = "islandCoverBias"
     private const val KEY_COVER_STYLE = "coverStyle"
     /** The size as a fraction of the style's full clock; the same key the trimmed builds dropped. */
     private const val KEY_CLOCK_SIZE = "clockSizeFraction"
@@ -38,6 +39,8 @@ object SettingsBackup {
     private const val KEY_LYRICS_ALIGN = "lyricsAlignment"
     private const val KEY_PAD_LANDSCAPE = "padLandscape"
     private const val KEY_PAD_LYRIC_SIDE = "padLyricSide"
+    private const val KEY_PAD_LYRIC_ALIGN = "padLyricAlign"
+    private const val KEY_PAD_COVER_POS = "padCoverPos"
     private const val KEY_PAD_LYRIC_EXPAND = "padLyricExpand"
     private const val KEY_LYRICS_SIZE = "lyricsSize"
     private const val KEY_LYRICS_BG_SIZE = "lyricsBackingSize"
@@ -71,6 +74,7 @@ object SettingsBackup {
             // than kept for compatibility: importing a value nothing can hold is the one outcome
             // worse than not importing it.
             json.put(KEY_BIAS, module.bias.toDouble())
+            json.put(KEY_ISLAND_BIAS, module.islandBias.toDouble())
             json.put(KEY_COVER_STYLE, module.coverStyle)
             if (module.clockSize > 0f) json.put(KEY_CLOCK_SIZE, module.clockSize.toDouble())
             json.put(KEY_CARD_TITLE_TAP, module.mcTitleTap)
@@ -89,6 +93,8 @@ object SettingsBackup {
             json.put(KEY_LYRICS_ALIGN, module.lyricsAlign)
             json.put(KEY_PAD_LANDSCAPE, module.padLandscape)
             json.put(KEY_PAD_LYRIC_SIDE, module.padLyricSide)
+            json.put(KEY_PAD_LYRIC_ALIGN, module.padLyricAlign)
+            json.put(KEY_PAD_COVER_POS, module.padCoverPos)
             json.put(KEY_PAD_LYRIC_EXPAND, module.padLyricExpand)
             json.put(KEY_LYRICS_SIZE, module.lyricSizeSp.toDouble())
             json.put(KEY_LYRICS_BG_SIZE, module.lyricBgSizeSp.toDouble())
@@ -129,6 +135,9 @@ object SettingsBackup {
         try {
             val obj = JSONObject(json)
             if (obj.has(KEY_BIAS)) ModuleBridge.setBias(context, obj.getDouble(KEY_BIAS).toFloat())
+            if (obj.has(KEY_ISLAND_BIAS)) {
+                ModuleBridge.setIslandBias(context, obj.getDouble(KEY_ISLAND_BIAS).toFloat())
+            }
             // Only the mode. The square's size, place and corners are fixed, so a file that still
             // carries coverCardFill, coverCardPos, coverCardCorner or the dp coverCardSizeDp from
             // before them is not read for any of it - the module holds them where they are.
@@ -187,6 +196,12 @@ object SettingsBackup {
             }
             if (obj.has(KEY_PAD_LYRIC_SIDE)) {
                 ModuleBridge.setPadLyricSide(context, obj.getInt(KEY_PAD_LYRIC_SIDE))
+            }
+            if (obj.has(KEY_PAD_LYRIC_ALIGN)) {
+                ModuleBridge.setPadLyricAlign(context, obj.getInt(KEY_PAD_LYRIC_ALIGN))
+            }
+            if (obj.has(KEY_PAD_COVER_POS)) {
+                ModuleBridge.setPadCoverPos(context, obj.getInt(KEY_PAD_COVER_POS))
             }
             if (obj.has(KEY_PAD_LYRIC_EXPAND)) {
                 ModuleBridge.setPadLyricExpand(context, obj.getBoolean(KEY_PAD_LYRIC_EXPAND))

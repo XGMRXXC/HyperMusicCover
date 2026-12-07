@@ -65,6 +65,8 @@ public final class MotionCover {
     private static String sWantKey = "";
     private static boolean sWantCard;
     private static float sSentBias = Float.NaN;
+    private static float sSentXBias = Float.NaN;
+    private static int sSentW, sSentH;
     private static String sPlayingFile;
     private static boolean sPlayingCard;
     private static String sLast = "nothing yet";
@@ -164,13 +166,25 @@ public final class MotionCover {
         // Asked already, for this cover: playing, being looked up, or known to have none. The
         // metadata fires on every state change, and for some players on every sung line.
         if (key.equals(sWantKey) && sWantCard == card) {
-            if (!card && sPlayingFile != null && Settings.BIAS.get() != sSentBias) {
-                sSentBias = Settings.BIAS.get();
+            float wantBias = Main.activeCoverBias();
+            float wantXBias = Main.activeCoverXBias();
+            int wantW = Main.screenWidth();
+            int wantH = Main.screenHeight();
+            if (!card && sPlayingFile != null
+                    && (wantBias != sSentBias || wantXBias != sSentXBias
+                        || wantW != sSentW || wantH != sSentH)) {
+                sSentBias = wantBias;
+                sSentXBias = wantXBias;
+                sSentW = wantW;
+                sSentH = wantH;
                 Intent i = new Intent("com.os4.musiccover.WPROBE");
                 i.setPackage("com.miui.miwallpaper");
                 i.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
                 i.putExtra("op", "vidbias");
-                i.putExtra("bias", Settings.BIAS.get());
+                i.putExtra("bias", wantBias);
+                i.putExtra("xbias", wantXBias);
+                i.putExtra("vw", wantW);
+                i.putExtra("vh", wantH);
                 ProbeGuard.send(ctx, i);
             }
             return;
@@ -245,8 +259,18 @@ public final class MotionCover {
                 // The still's band position, sent rather than read back over there: a cover
                 // composed here (the JPEG route - the island's expand takes it) leaves no source
                 // file, and the video fell back to 0.25 and sat higher than the still.
-                i.putExtra("bias", Settings.BIAS.get());
-                sSentBias = Settings.BIAS.get();
+                float wantBias = Main.activeCoverBias();
+                float wantXBias = Main.activeCoverXBias();
+                int wantW = Main.screenWidth();
+                int wantH = Main.screenHeight();
+                i.putExtra("bias", wantBias);
+                i.putExtra("xbias", wantXBias);
+                i.putExtra("vw", wantW);
+                i.putExtra("vh", wantH);
+                sSentBias = wantBias;
+                sSentXBias = wantXBias;
+                sSentW = wantW;
+                sSentH = wantH;
                 ProbeGuard.send(ctx, i);
             });
         });

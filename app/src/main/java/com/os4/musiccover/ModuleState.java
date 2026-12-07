@@ -132,6 +132,7 @@ public final class ModuleState {
             setting(Settings.COVER_FEATURE),
             // "auto" was a stored setting; following the card is unconditional now.
             setting(Settings.BIAS),
+            setting(Settings.ISLAND_BIAS),
             setting(Settings.COVER_STYLE),
             setting(Settings.CLOCK_HEIGHT),
             setting(Settings.CLOCK_SIZE),
@@ -173,6 +174,8 @@ public final class ModuleState {
             setting(Settings.LYRIC_ALIGN),
             setting(Settings.PAD_LANDSCAPE),
             setting(Settings.PAD_LYRIC_SIDE),
+            setting(Settings.PAD_LYRIC_ALIGN),
+            setting(Settings.PAD_COVER_POS),
             setting(Settings.PAD_LYRIC_EXPAND),
             // lyricmaxlines is not read: every overlapping line is lit, see LyricFocus.
             setting(Settings.LYRIC_STYLE),

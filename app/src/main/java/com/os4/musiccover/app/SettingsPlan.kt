@@ -20,6 +20,7 @@ internal object SettingsPlan {
     val specs: List<SettingSpec> = listOf(
         SettingSpec.COVER_FEATURE,
         SettingSpec.BIAS,
+        SettingSpec.ISLAND_BIAS,
         SettingSpec.COVER_STYLE,
         SettingSpec.CLOCK_HEIGHT,
         SettingSpec.CLOCK_SIZE,
@@ -45,6 +46,8 @@ internal object SettingsPlan {
         SettingSpec.LYRIC_ALIGN,
         SettingSpec.PAD_LANDSCAPE,
         SettingSpec.PAD_LYRIC_SIDE,
+        SettingSpec.PAD_LYRIC_ALIGN,
+        SettingSpec.PAD_COVER_POS,
         SettingSpec.PAD_LYRIC_EXPAND,
         SettingSpec.LYRIC_SIZE,
         SettingSpec.LYRIC_BG_SIZE,

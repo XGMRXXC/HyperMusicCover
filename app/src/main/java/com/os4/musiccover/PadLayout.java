@@ -17,6 +17,19 @@ public final class PadLayout {
     public static final int LYRICS_LEFT = 0;
     public static final int LYRICS_RIGHT = 1;
 
+    /** Pad landscape lyrics alignment modes. */
+    public static final int PAD_ALIGN_LEFT = 0;
+    public static final int PAD_ALIGN_CENTER = 1;
+    public static final int PAD_ALIGN_RIGHT = 2;
+    public static final int PAD_ALIGN_FOLLOW_NORMAL = 3;
+    public static final int PAD_ALIGN_AUTO = 4;
+
+    /** Pad landscape cover horizontal position modes. */
+    public static final int COVER_POS_LEFT = 0;
+    public static final int COVER_POS_CENTER = 1;
+    public static final int COVER_POS_RIGHT = 2;
+    public static final int COVER_POS_AUTO = 3;
+
     /**
      * Minimum landscape aspect ratio (width / height) to enter split mode.
      * Excludes nearly-square unfolded foldables while matching 4:3, 3:2, 16:10 and 16:9 tablets.
@@ -281,24 +294,81 @@ public final class PadLayout {
     }
 
     /**
+     * Resolves the effective lyric alignment (0 left, 1 center, 2 right) for Pad landscape mode.
+     * Mode 3 follows the normal alignment setting; mode 4 aligns left when lyrics sit on the left
+     * half and right when lyrics sit on the right half.
+     */
+    public static int resolvePadLyricAlign(int padAlign, int normalAlign, boolean lyricsOnRight) {
+        switch (padAlign) {
+            case PAD_ALIGN_LEFT:
+                return PAD_ALIGN_LEFT;
+            case PAD_ALIGN_CENTER:
+                return PAD_ALIGN_CENTER;
+            case PAD_ALIGN_RIGHT:
+                return PAD_ALIGN_RIGHT;
+            case PAD_ALIGN_AUTO:
+                return lyricsOnRight ? PAD_ALIGN_RIGHT : PAD_ALIGN_LEFT;
+            case PAD_ALIGN_FOLLOW_NORMAL:
+            default:
+                return normalAlign <= PAD_ALIGN_LEFT ? PAD_ALIGN_LEFT
+                        : Math.min(normalAlign, PAD_ALIGN_RIGHT);
+        }
+    }
+
+    /**
+     * Resolves the Pad cover horizontal slot (0 left, 1 center, 2 right).
+     * Mode 3 (auto) follows the lyrics half (left when lyrics on left, right when on right).
+     */
+    public static int resolvePadCoverSlot(int padCoverPos, boolean lyricsOnRight) {
+        switch (padCoverPos) {
+            case COVER_POS_LEFT:
+                return COVER_POS_LEFT;
+            case COVER_POS_CENTER:
+                return COVER_POS_CENTER;
+            case COVER_POS_RIGHT:
+                return COVER_POS_RIGHT;
+            case COVER_POS_AUTO:
+            default:
+                return lyricsOnRight ? COVER_POS_RIGHT : COVER_POS_LEFT;
+        }
+    }
+
+    /** Resolves the horizontal bias (0 left, 0.5 center, 1 right) for full-screen Pad cover composition. */
+    public static float resolvePadCoverXBias(int padCoverPos, boolean lyricsOnRight) {
+        int slot = resolvePadCoverSlot(padCoverPos, lyricsOnRight);
+        return slot == COVER_POS_LEFT ? 0f : slot == COVER_POS_RIGHT ? 1f : 0.5f;
+    }
+
+    /**
      * Computes [left, top, width, height] in canvas pixels for the sharp cover inside a
      * (canvasW x canvasH) wallpaper texture that Android CENTER_CROP-displays on (viewportW x viewportH).
      */
     public static boolean coverBandRect(int srcW, int srcH, int canvasW, int canvasH,
                                         int viewportW, int viewportH, float bias, float[] out) {
+        return coverBandRect(srcW, srcH, canvasW, canvasH, viewportW, viewportH, bias, 0.5f, out);
+    }
+
+    /**
+     * Variant with explicit horizontal placement bias ({@code xBias}: 0 left, 0.5 center, 1 right)
+     * in addition to vertical {@code bias} (0 top, 1 bottom).
+     */
+    public static boolean coverBandRect(int srcW, int srcH, int canvasW, int canvasH,
+                                        int viewportW, int viewportH, float bias, float xBias,
+                                        float[] out) {
         if (out == null || out.length < 4 || srcW <= 0 || srcH <= 0
                 || canvasW <= 0 || canvasH <= 0 || viewportW <= 0 || viewportH <= 0) {
             return false;
         }
-        float b = Float.isFinite(bias) ? Math.max(0f, Math.min(1f, bias)) : 0.5f;
+        float yb = Float.isFinite(bias) ? Math.max(0f, Math.min(1f, bias)) : 0.5f;
+        float xb = Float.isFinite(xBias) ? Math.max(0f, Math.min(1f, xBias)) : 0.5f;
         float k = Math.max(viewportW / (float) canvasW, viewportH / (float) canvasH);
         float visW = Math.min((float) canvasW, viewportW / k);
         float visH = Math.min((float) canvasH, viewportH / k);
         float fit = Math.min(visW / (float) srcW, visH / (float) srcH);
         float bandW = Math.max(1f, srcW * fit);
         float bandH = Math.max(1f, srcH * fit);
-        out[0] = (canvasW - visW) * 0.5f + (visW - bandW) * 0.5f;
-        out[1] = (canvasH - visH) * 0.5f + (visH - bandH) * b;
+        out[0] = (canvasW - visW) * 0.5f + (visW - bandW) * xb;
+        out[1] = (canvasH - visH) * 0.5f + (visH - bandH) * yb;
         out[2] = bandW;
         out[3] = bandH;
         return true;

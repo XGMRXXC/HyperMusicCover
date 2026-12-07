@@ -1,6 +1,7 @@
 package com.os4.musiccover.wallpaper;
 
 import com.os4.musiccover.Gen;
+import com.os4.musiccover.PadLayout;
 import com.os4.musiccover.Xp;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -64,8 +65,11 @@ public final class WallpaperVideo {
     private static String sPath;
     private static int sVideoW, sVideoH;
     private static BroadcastReceiver sScreen;
-    /** Where the sharp band sits, as CoverCompose's bias. */
+    /** Where the sharp band sits, as CoverCompose's bias and xBias, plus viewport size. */
     private static volatile float sBias = 0.25f;
+    private static volatile float sXBias = 0.5f;
+    private static volatile int sViewportW, sViewportH;
+    private static final float[] sBandRect = new float[4];
 
     // ---------------------------------------------------------------- shared
 
@@ -134,19 +138,37 @@ public final class WallpaperVideo {
         return sOn;
     }
 
-    /** The band moved (the position slider): composed there from the next frame. */
+    /** The band moved (position slider or Pad horizontal slot): composed there from the next frame. */
     public static void setBias(float bias) {
-        if (sBias == bias) return;
-        sBias = bias;
+        setPlacement(bias, sXBias, sViewportW, sViewportH);
+    }
+
+    public static void setPlacement(float bias, float xBias, int vw, int vh) {
+        float nb = Float.isFinite(bias) ? Math.max(0f, Math.min(1f, bias)) : sBias;
+        float nxb = Float.isFinite(xBias) ? Math.max(0f, Math.min(1f, xBias)) : 0.5f;
+        int nvw = vw > 0 ? vw : sViewportW;
+        int nvh = vh > 0 ? vh : sViewportH;
+        if (sBias == nb && sXBias == nxb && sViewportW == nvw && sViewportH == nvh) return;
+        sBias = nb;
+        sXBias = nxb;
+        sViewportW = nvw;
+        sViewportH = nvh;
         sFrameWaiting = sCurrent;
-        Xp.log(TAG + "bias " + bias);
+        Xp.log(TAG + "placement bias=" + nb + " xBias=" + nxb + " vp=" + nvw + "x" + nvh);
         if (sOn) WallpaperEngines.videoFrame();
     }
 
     public static void start(Context ctx, String path, float bias) {
+        start(ctx, path, bias, 0.5f, 0, 0);
+    }
+
+    public static void start(Context ctx, String path, float bias, float xBias, int vw, int vh) {
         stop("restart");
         sPath = path;
-        sBias = bias;
+        sBias = Float.isFinite(bias) ? Math.max(0f, Math.min(1f, bias)) : 0.25f;
+        sXBias = Float.isFinite(xBias) ? Math.max(0f, Math.min(1f, xBias)) : 0.5f;
+        sViewportW = Math.max(0, vw);
+        sViewportH = Math.max(0, vh);
         resetStats();
         try {
             android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
@@ -552,8 +574,21 @@ public final class WallpaperVideo {
         GLES20.glEnableVertexAttribArray(ATTR);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
 
-        float coverH = sFullW * (sVideoH / (float) Math.max(1, sVideoW));
-        float top = (sFullH - coverH) * Math.max(0f, Math.min(1f, sBias));
+        int vpW = sViewportW > 0 ? sViewportW : sFullW;
+        int vpH = sViewportH > 0 ? sViewportH : sFullH;
+        float left, top, coverW, coverH;
+        if (PadLayout.coverBandRect(Math.max(1, sVideoW), Math.max(1, sVideoH),
+                sFullW, sFullH, vpW, vpH, sBias, sXBias, sBandRect)) {
+            left = sBandRect[0];
+            top = sBandRect[1];
+            coverW = sBandRect[2];
+            coverH = sBandRect[3];
+        } else {
+            left = 0f;
+            coverW = sFullW;
+            coverH = sFullW * (sVideoH / (float) Math.max(1, sVideoW));
+            top = (sFullH - coverH) * Math.max(0f, Math.min(1f, sBias));
+        }
 
         // 1. The mirrored backdrop, small. Each small pixel averages a 4x4 grid of the video so
         //    the downscale does not shimmer from one frame to the next.
@@ -565,7 +600,7 @@ public final class WallpaperVideo {
         GLES20.glUniformMatrix4fv(loc(sProgMirror, "uSt"), 1, false, sStMatrix, 0);
         GLES20.glUniform2f(loc(sProgMirror, "uSize"), sSmallW, sSmallH);
         GLES20.glUniform2f(loc(sProgMirror, "uFull"), sFullW, sFullH);
-        GLES20.glUniform2f(loc(sProgMirror, "uBand"), top, coverH);
+        GLES20.glUniform4f(loc(sProgMirror, "uBand"), left, top, coverW, coverH);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
 
         // 2. Box blur radius 4, three times each way - CoverCompose.blur(bg, 48, 4, 3).
@@ -595,8 +630,15 @@ public final class WallpaperVideo {
         GLES20.glUniform1i(loc(sProgCompose, "uVideo"), 1);
         GLES20.glUniformMatrix4fv(loc(sProgCompose, "uSt"), 1, false, sStMatrix, 0);
         GLES20.glUniform2f(loc(sProgCompose, "uFull"), sFullW, sFullH);
-        GLES20.glUniform3f(loc(sProgCompose, "uBand"), top, coverH,
+        GLES20.glUniform4f(loc(sProgCompose, "uBand"), left, top, coverW, coverH);
+        GLES20.glUniform2f(loc(sProgCompose, "uFeather"),
+                Math.min(240f, Math.round(coverW / 4f)),
                 Math.min(240f, Math.round(coverH / 4f)));
+        GLES20.glUniform4f(loc(sProgCompose, "uEdges"),
+                left > 1f ? 1f : 0f,
+                left + coverW < sFullW - 1f ? 1f : 0f,
+                top > 1f ? 1f : 0f,
+                top + coverH < sFullH - 1f ? 1f : 0f);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE2);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, stillTex);
         GLES20.glUniform1i(loc(sProgCompose, "uStill"), 2);
@@ -760,11 +802,13 @@ public final class WallpaperVideo {
             + VIDEO
             + "uniform vec2 uSize;\n"   // small target
             + "uniform vec2 uFull;\n"   // full target it stands for
-            + "uniform vec2 uBand;\n"   // top, height of the sharp band, full pixels
+            + "uniform vec4 uBand;\n"   // left, top, width, height of the sharp band, full pixels
             + "vec4 mirrored(vec2 full) {\n"
-            + "  float v = mod((full.y - uBand.x) / uBand.y, 2.0);\n"
+            + "  float u = mod((full.x - uBand.x) / uBand.z, 2.0);\n"
+            + "  if (u > 1.0) u = 2.0 - u;\n"
+            + "  float v = mod((full.y - uBand.y) / uBand.w, 2.0);\n"
             + "  if (v > 1.0) v = 2.0 - v;\n"
-            + "  return video(vec2(clamp(full.x / uFull.x, 0.0, 1.0), clamp(v, 0.0, 1.0)));\n"
+            + "  return video(vec2(clamp(u, 0.0, 1.0), clamp(v, 0.0, 1.0)));\n"
             + "}\n"
             + "void main() {\n"
             + "  vec2 cell = uFull / uSize;\n"
@@ -797,15 +841,28 @@ public final class WallpaperVideo {
             + "uniform float uAlpha;\n"
             + "uniform float uFrost;\n"
             + "uniform vec2 uFull;\n"
-            + "uniform vec3 uBand;\n"   // top, height, feather
+            + "uniform vec4 uBand;\n"      // left, top, width, height
+            + "uniform vec2 uFeather;\n"   // featherX, featherY
+            + "uniform vec4 uEdges;\n"     // featherLeft, featherRight, featherTop, featherBottom
             + "void main() {\n"
             + "  vec2 p = gl_FragCoord.xy;\n"
             + "  vec3 c = texture2D(uBack, p / uFull).rgb * (1.0 - 20.0 / 255.0);\n"
-            + "  float y = p.y - uBand.x;\n"
-            + "  if (y >= 0.0 && y <= uBand.y) {\n"
-            + "    float a = uBand.z > 0.0\n"
-            + "        ? clamp(min(y, uBand.y - y) / uBand.z, 0.0, 1.0) : 1.0;\n"
-            + "    c = mix(c, video(vec2(p.x / uFull.x, y / uBand.y)).rgb, a);\n"
+            + "  float x = p.x - uBand.x;\n"
+            + "  float y = p.y - uBand.y;\n"
+            + "  if (x >= 0.0 && x <= uBand.z && y >= 0.0 && y <= uBand.w) {\n"
+            + "    float ax = 1.0;\n"
+            + "    if (uFeather.x > 0.0) {\n"
+            + "      float al = uEdges.x > 0.5 ? clamp(x / uFeather.x, 0.0, 1.0) : 1.0;\n"
+            + "      float ar = uEdges.y > 0.5 ? clamp((uBand.z - x) / uFeather.x, 0.0, 1.0) : 1.0;\n"
+            + "      ax = min(al, ar);\n"
+            + "    }\n"
+            + "    float ay = 1.0;\n"
+            + "    if (uFeather.y > 0.0) {\n"
+            + "      float at = uEdges.z > 0.5 ? clamp(y / uFeather.y, 0.0, 1.0) : 1.0;\n"
+            + "      float ab = uEdges.w > 0.5 ? clamp((uBand.w - y) / uFeather.y, 0.0, 1.0) : 1.0;\n"
+            + "      ay = min(at, ab);\n"
+            + "    }\n"
+            + "    c = mix(c, video(vec2(x / uBand.z, y / uBand.w)).rgb, ax * ay);\n"
             + "  }\n"
             // CoverCompose.frostedOf: saturation 1.3 (ColorMatrix luminance), 0x14 then 0x61.
             + "  if (uFrost > 0.0) {\n"

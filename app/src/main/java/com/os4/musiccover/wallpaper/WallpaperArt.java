@@ -200,7 +200,7 @@ public final class WallpaperArt {
                 CoverCompose.Source s = CoverCompose.readSource(src);
                 if (s != null) {
                     WallpaperProbe.sArt = WallpaperProbe.sCardMode ? CoverCompose.cardBackground(s.src, s.w, s.h)
-                            : CoverCompose.composeWallpaper(s.src, s.w, s.h, s.w, s.h, s.bias);
+                            : CoverCompose.composeWallpaper(s.src, s.w, s.h, s.w, s.h, s.bias, s.xBias);
                     WallpaperProbe.sAsks = 0;
                     Xp.log(WallpaperProbe.TAG + "art restored from the saved source " + WallpaperProbe.describe(WallpaperProbe.sArt));
                     return;
@@ -501,9 +501,9 @@ public final class WallpaperArt {
 
     private static Composed compose(CoverCompose.Source s, boolean cardMode, long key, int w, int h) {
         Bitmap sharp = cardMode ? CoverCompose.cardBackground(s.src, w, h)
-                : CoverCompose.composeWallpaper(s.src, w, h, s.w, s.h, s.bias);
+                : CoverCompose.composeWallpaper(s.src, w, h, s.w, s.h, s.bias, s.xBias);
         Bitmap frost = CoverCompose.frostedSmallFor(
-                s.src, w, h, s.w, s.h, cardMode ? 0.5f : s.bias);
+                s.src, w, h, s.w, s.h, cardMode ? 0.5f : s.bias, cardMode ? 0.5f : s.xBias);
         return new Composed(key, sharp, frost);
     }
 
@@ -616,7 +616,7 @@ public final class WallpaperArt {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             try {
                 CoverCompose.writeSource(CoverStore.source(c),
-                        s.src, s.w, s.h, s.bias);
+                        s.src, s.w, s.h, s.bias, s.xBias);
                 File marker = CoverStore.cardMode(c);
                 if (cardMode) marker.createNewFile();
                 else marker.delete();

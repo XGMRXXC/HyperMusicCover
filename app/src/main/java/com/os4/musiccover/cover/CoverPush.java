@@ -156,21 +156,25 @@ public final class CoverPush {
             // process also takes that work off SystemUI while the clock is springing.
             Bitmap src = null;
             String shared = null;
+            String pushedLayout = null;
             try {
                 android.os.Trace.beginSection("MC push.source");
                 src = CoverCompose.prepareSource(art, w);
                 // The picture the lock screen handed over ahead of this tap (precomposeAsync) is
                 // already on disk: the wallpaper process is pointed at it rather than given the
                 // same megabyte again. 20-68ms of a busy phone's entry went on that write.
-                shared = preSourceFor(art, w, h);
-                if (shared == null) shared = writeSharedSource(src, w, h, Settings.BIAS.get());
+                float bias = Main.activeCoverBias();
+                float xBias = Main.activeCoverXBias();
+                boolean card = Settings.COVER_STYLE.get().mode == CoverCardStyle.CARD;
+                String keptKey = preKey(art, w, h, bias, xBias, card);
+                pushedLayout = layoutKey(w, h, bias, xBias, card);
+                shared = preSourceFor(keptKey);
+                if (shared == null) shared = writeSharedSource(src, w, h, bias, xBias);
                 // Named, so the wallpaper process keeps it under this key and the next tap can
                 // ask for it by name - and so a push for the picture the tap already put up
                 // (sendKeptFirst) is let pass.
-                boolean card = Settings.COVER_STYLE.get().mode == CoverCardStyle.CARD;
-                String keptKey = preKey(art, w, h, card);
                 out.putExtra("prekey", keptKey);
-                noteKept(keptKey, layoutKey(w, h, card), Long.MAX_VALUE);
+                noteKept(keptKey, pushedLayout, Long.MAX_VALUE);
             } catch (Throwable t) {
                 Xp.w(Main.TAG + "source hand-over failed, sending the composed JPEG instead: " + t);
             } finally {
@@ -180,6 +184,7 @@ public final class CoverPush {
                 out.putExtra("src", shared);
                 out.putExtra("tsent", android.os.SystemClock.uptimeMillis());
                 ProbeGuard.send(ctx, out);
+                if (pushedLayout != null) sLastPushedLayout = pushedLayout;
                 long sent = android.os.SystemClock.uptimeMillis();
                 // Still composed here, but now after the send: the clock's tint and the shade
                 // both need the picture, and neither of them is what the user is waiting on.
@@ -191,14 +196,16 @@ public final class CoverPush {
                 // 2026-10-20), on the worker the next push waits for - and the key it was kept
                 // under held the clock's band, which moves with every entry, so it was never
                 // kept at all. Now the picture is kept per song and the band measured on it.
+                float bias = Main.activeCoverBias();
+                float xBias = Main.activeCoverXBias();
                 String tintKey = artPrint(src) + ":" + src.getWidth() + "x" + src.getHeight()
-                        + ":" + w + "x" + h + ":" + Settings.BIAS.get() + ":" + Settings.COVER_STYLE.get().mode;
+                        + ":" + w + "x" + h + ":" + bias + ":" + xBias + ":" + Settings.COVER_STYLE.get().mode;
                 boolean reused = tintKey.equals(sTintKey) && sTintPic != null;
                 if (!reused) {
                     android.os.Trace.beginSection("MC push.compose");
                     try {
                         sTintPic = composeWallpaper(src, Math.max(1, w / TINT_SCALE),
-                                Math.max(1, h / TINT_SCALE), Settings.BIAS.get());
+                                Math.max(1, h / TINT_SCALE), bias, xBias);
                         sTintKey = tintKey;
                     } catch (Throwable t) {
                         Xp.w(Main.TAG + "composeWallpaper failed after the hand-over: " + t);
@@ -217,7 +224,7 @@ public final class CoverPush {
                 } finally {
                     android.os.Trace.endSection();
                 }
-                Xp.log(Main.TAG + "pushart " + w + "x" + h + " bias=" + Settings.BIAS.get() + " as a "
+                Xp.log(Main.TAG + "pushart " + w + "x" + h + " bias=" + bias + " xBias=" + xBias + " as a "
                         + src.getWidth() + "x" + src.getHeight() + " source, sent in "
                         + (sent - t0) + "ms, own copy " + (reused ? "reused" : "composed") + " in "
                         + (android.os.SystemClock.uptimeMillis() - sent) + "ms");
@@ -230,18 +237,21 @@ public final class CoverPush {
         // layout alone (CoverCompose.frostedFor) - nothing it needs waits on the composition. So it
         // is made alongside it rather than after it and the JPEG, which put 60ms of encoding for
         // the OTHER process in front of this one's own view on every entry.
+        final float activeBias = Main.activeCoverBias();
+        final float activeXBias = Main.activeCoverXBias();
         java.util.concurrent.FutureTask<Bitmap> frostTask = null;
         if (Main.sVideoWallpaper) {
             final Bitmap srcArt = art;
             final int fw = w, fh = h;
-            final float fb = Settings.COVER_STYLE.get().mode == CoverCardStyle.CARD ? 0.5f : Settings.BIAS.get();
+            final float fb = Settings.COVER_STYLE.get().mode == CoverCardStyle.CARD ? 0.5f : activeBias;
+            final float fxb = Settings.COVER_STYLE.get().mode == CoverCardStyle.CARD ? 0.5f : activeXBias;
             frostTask = new java.util.concurrent.FutureTask<>(
-                    () -> CoverCompose.frostedFor(srcArt, fw, fh, fb));
+                    () -> CoverCompose.frostedFor(srcArt, fw, fh, fb, fxb));
             Gen.thread("mc-cover-frost", frostTask);
         }
         Bitmap full;
         try {
-            full = composeWallpaper(art, w, h, Settings.BIAS.get());
+            full = composeWallpaper(art, w, h, activeBias, activeXBias);
         } catch (Throwable t) {
             // This runs on a HandlerThread, and an uncaught throw on one reaches
             // KillApplicationHandler - so an OutOfMemoryError composing a full-screen cover
@@ -296,6 +306,8 @@ public final class CoverPush {
         // Send broadcast first so wallpaper process begins decoding/encoding immediately!
         out.putExtra("tsent", android.os.SystemClock.uptimeMillis());
         ProbeGuard.send(ctx, out);
+        sLastPushedLayout = layoutKey(w, h, activeBias, activeXBias,
+                Settings.COVER_STYLE.get().mode == CoverCardStyle.CARD);
         // After the send: the shade's background is not what anyone is waiting on.
         ShadeLayer.setArt(art);
         Xp.log(Main.TAG + "pushart " + w + "x" + h + " bias=" + Settings.BIAS.get()
@@ -1355,10 +1367,10 @@ public final class CoverPush {
     }
 
     /** The source, where the wallpaper process can read it. See CoverCompose.writeSource(). */
-    private static String writeSharedSource(Bitmap src, int w, int h, float bias)
+    private static String writeSharedSource(Bitmap src, int w, int h, float bias, float xBias)
             throws java.io.IOException {
         java.io.File f = new java.io.File(SHARE_DIR, SHARE_SOURCE);
-        CoverCompose.writeSource(f, src, w, h, bias);
+        CoverCompose.writeSource(f, src, w, h, bias, xBias);
         return f.getAbsolutePath();
     }
 
@@ -1380,8 +1392,31 @@ public final class CoverPush {
     private static volatile String sKeptTitle;
     private static volatile String sKeptLayout = "";
     private static volatile long sKeptUntil;
+    /** Layout key last pushed to the wallpaper process; empty when no cover is up or invalidated. */
+    private static volatile String sLastPushedLayout = "";
+    private static volatile long sLastLayoutRefreshAt;
     private static final long KEPT_AFTER_PRE_MS = 50_000L;
     private static final long KEPT_AFTER_OFF_MS = 25_000L;
+
+    public static void invalidatePushedLayout() {
+        sLastPushedLayout = "";
+    }
+
+    /**
+     * Re-pushes the cover if the active screen size, vertical bias, Pad horizontal placement, or
+     * cover mode differs from what was last pushed (e.g. cold start after upgrade with default
+     * Pad auto cover position, or wake into landscape after portrait push).
+     */
+    public static void refreshIfLayoutChanged() {
+        if (!Main.sCoverMode || Main.keepsWallpaper()) return;
+        boolean card = Settings.COVER_STYLE.get().mode == CoverCardStyle.CARD;
+        String want = layoutKey(Main.screenWidth(), Main.screenHeight(), card);
+        if (want.equals(sLastPushedLayout)) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - sLastLayoutRefreshAt < 300L) return;
+        sLastLayoutRefreshAt = now;
+        pushArtAsync(true, false);
+    }
 
     private static void noteKept(String key, String layout, long until) {
         sKeptTitle = Main.watchedTitle();
@@ -1419,12 +1454,14 @@ public final class CoverPush {
                     if (art == null) return;
                     int w = Main.screenWidth(), h = Main.screenHeight();
                     boolean card = Settings.COVER_STYLE.get().mode == CoverCardStyle.CARD;
-                    String key = preKey(art, w, h, card);
+                    float bias = Main.activeCoverBias();
+                    float xBias = Main.activeCoverXBias();
+                    String key = preKey(art, w, h, bias, xBias, card);
                     long now = android.os.SystemClock.uptimeMillis();
                     if (key.equals(sPreKey) && now - sPreAt < PRE_RESEND_MS) return;
                     Bitmap src = CoverCompose.prepareSource(art, w);
                     java.io.File f = new java.io.File(SHARE_DIR, SHARE_PRE_SOURCE);
-                    CoverCompose.writeSource(f, src, w, h, Settings.BIAS.get());
+                    CoverCompose.writeSource(f, src, w, h, bias, xBias);
                     Intent out = wallpaperIntent("precompose");
                     out.putExtra("src", f.getAbsolutePath());
                     out.putExtra("cardmode", card);
@@ -1432,7 +1469,7 @@ public final class CoverPush {
                     ProbeGuard.send(ctx, out);
                     sPreKey = key;
                     sPreAt = now;
-                    noteKept(key, layoutKey(w, h, card), now + KEPT_AFTER_PRE_MS);
+                    noteKept(key, layoutKey(w, h, bias, xBias, card), now + KEPT_AFTER_PRE_MS);
                 } catch (Throwable t) {
                     Xp.w(Main.TAG + "precompose failed: " + t);
                 } finally {
@@ -1443,7 +1480,11 @@ public final class CoverPush {
     }
 
     private static String layoutKey(int w, int h, boolean card) {
-        return w + "x" + h + ":" + Settings.BIAS.get() + ":" + card;
+        return layoutKey(w, h, Main.activeCoverBias(), Main.activeCoverXBias(), card);
+    }
+
+    private static String layoutKey(int w, int h, float bias, float xBias, boolean card) {
+        return w + "x" + h + ":" + bias + ":" + xBias + ":" + card;
     }
 
     /**
@@ -1489,6 +1530,7 @@ public final class CoverPush {
             out.putExtra("fade", Settings.FADE_WALLPAPER.on() && Main.sScreenOn);
             out.putExtra("prekey", key);
             ProbeGuard.send(ctx, out);
+            sLastPushedLayout = sKeptLayout;
             Xp.log(Main.TAG + "pushart: the kept cover asked for from the tap");
         } catch (Throwable t) {
             Xp.w(Main.TAG + "the tap's cover message failed, the push carries it: " + t);
@@ -1496,19 +1538,18 @@ public final class CoverPush {
     }
 
     /** What a precompose's file holds, as one string: the art, the screen, the bias, the mode. */
-    private static String preKey(Bitmap art, int w, int h, boolean card) {
+    private static String preKey(Bitmap art, int w, int h, float bias, float xBias, boolean card) {
         return artPrint(art) + ":" + art.getWidth() + "x" + art.getHeight()
-                + ":" + w + "x" + h + ":" + Settings.BIAS.get() + ":" + card;
+                + ":" + w + "x" + h + ":" + bias + ":" + xBias + ":" + card;
     }
 
     /**
      * The precompose's file, when it holds exactly the source this push would write; null when
      * it does not. Worker thread, as both writers are, so the file cannot change under this.
      */
-    private static String preSourceFor(Bitmap art, int w, int h) {
+    private static String preSourceFor(String wantPreKey) {
         if (sPreKey.isEmpty()) return null;
-        boolean card = Settings.COVER_STYLE.get().mode == CoverCardStyle.CARD;
-        if (!preKey(art, w, h, card).equals(sPreKey)) return null;
+        if (!wantPreKey.equals(sPreKey)) return null;
         java.io.File f = new java.io.File(SHARE_DIR, SHARE_PRE_SOURCE);
         return f.isFile() ? f.getAbsolutePath() : null;
     }
@@ -1530,6 +1571,7 @@ public final class CoverPush {
             sArtH = 0;
             sArtLong = 0;
             sArtKey = "";
+            sLastPushedLayout = "";
             // An immersive page fading in over the cover: the cover stays until the page covers
             // it, or the wallpaper shows through between the two. A push that comes in the
             // meantime - a tap back into cover mode - supersedes this one, and the cover never
@@ -2433,10 +2475,10 @@ public final class CoverPush {
      * See CoverCompose.composeWallpaper(); kept here so the call sites read as they did. In card
      * mode the wallpaper is only the blurred backdrop - the square itself is CoverCardLayer.
      */
-    private static Bitmap composeWallpaper(Bitmap src, int w, int h, float bias) {
+    private static Bitmap composeWallpaper(Bitmap src, int w, int h, float bias, float xBias) {
         return Settings.COVER_STYLE.get().mode == CoverCardStyle.CARD
                 ? CoverCompose.cardBackground(src, w, h)
-                : CoverCompose.composeWallpaper(src, w, h, bias);
+                : CoverCompose.composeWallpaper(src, w, h, bias, xBias);
     }
 
     /** Fills w x h from the source without distorting it, the way CENTER_CROP would. */

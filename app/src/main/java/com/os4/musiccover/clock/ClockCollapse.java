@@ -8,6 +8,7 @@ import com.os4.musiccover.Settings;
 import com.os4.musiccover.Xp;
 import com.os4.musiccover.card.MediaCard;
 import com.os4.musiccover.cover.CoverCardLayer;
+import com.os4.musiccover.cover.CoverPush;
 import com.os4.musiccover.lyrics.LockLyrics;
 import com.os4.musiccover.wallpaper.KeepDim;
 import com.os4.musiccover.Gen;
@@ -313,6 +314,11 @@ public final class ClockCollapse {
     /** Whether Pad landscape split mode expands lyrics vertically beyond clock/notification bounds. */
     public static boolean padLyricExpand() {
         return Settings.PAD_LYRIC_EXPAND.on();
+    }
+
+    /** Resolved Pad landscape cover horizontal slot: 0 left, 1 center, 2 right. */
+    public static int padCoverSlot() {
+        return PadLayout.resolvePadCoverSlot(Settings.PAD_COVER_POS.get(), padLyricsOnRight());
     }
 
     // ------------------------------------------------------------------ public surface
@@ -3029,7 +3035,13 @@ public final class ClockCollapse {
             NotifPresence.recheck(true);
             Main.refreshCoverForOrientation();
         } else if (phase == Phase.ENTER || phase == Phase.ON) {
-            sLastPadSplit = padSplitNow;
+            if (padSplitNow != sLastPadSplit) {
+                sLastPadSplit = padSplitNow;
+                Main.refreshCoverForOrientation();
+            }
+        }
+        if ((phase == Phase.ENTER || phase == Phase.ON) && Main.coverModeOn()) {
+            CoverPush.refreshIfLayoutChanged();
         }
         if (phase == Phase.ON && Float.isNaN(sFloor)) {
             // Settled before the floor could be read - a restore at startup, before the keyguard

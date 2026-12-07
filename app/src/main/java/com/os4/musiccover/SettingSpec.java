@@ -68,6 +68,8 @@ public final class SettingSpec {
     public static final SettingSpec AUTO = bool("auto", true);
     /** Where the sharp band of the composed cover sits, 0 top to 1 bottom. */
     public static final SettingSpec BIAS = real("bias", 0.34f, 0f, 1f);
+    /** Where the sharp band sits vertically while the lock screen music island is shown. */
+    public static final SettingSpec ISLAND_BIAS = real("islandbias", 0.34f, 0f, 1f);
     /** The cover's shape: 0 full screen, 1 the square card, 2 keep the wallpaper. */
     public static final SettingSpec COVER_STYLE = integer("coverstyle", 0, 0, 2);
     /** The square's share of the room and its place in it. Fixed; reported for the preview. */
@@ -136,6 +138,10 @@ public final class SettingSpec {
     public static final SettingSpec PAD_LANDSCAPE = bool("padlandscape", false);
     /** Pad landscape split lyrics side: 0 left (clock + notifications right), 1 right. */
     public static final SettingSpec PAD_LYRIC_SIDE = integer("padlyricside", 0, 0, 1);
+    /** Pad landscape lyrics alignment: 0 left, 1 center, 2 right, 3 follow normal, 4 auto (follow lyrics side). */
+    public static final SettingSpec PAD_LYRIC_ALIGN = integer("padlyricalign", 3, 0, 4);
+    /** Pad landscape cover horizontal position: 0 left, 1 center, 2 right, 3 auto (follow lyrics side). */
+    public static final SettingSpec PAD_COVER_POS = integer("padcoverpos", 3, 0, 3);
     /** Expand Pad landscape lyrics band toward top/bottom screen edges with comfortable margins. */
     public static final SettingSpec PAD_LYRIC_EXPAND = bool("padlyricexpand", false);
     /** The lead's, the translation's and the backing vocal's size, in sp. */

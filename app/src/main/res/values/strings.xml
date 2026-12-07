@@ -10,6 +10,7 @@
     <string name="about_feedback">反馈与建议</string>
     <string name="about_feedback_summary">https://github.com/zyl6932/HyperMusicCover/issues</string>
     <string name="cover_bias">封面纵向位置</string>
+    <string name="cover_island_bias">锁屏岛状态下封面纵向位置</string>
     <string name="cover_motion">动态封面</string>
     <string name="cover_motion_on_data">使用流量下载</string>
     <string name="cover_enabled">启用音乐锁屏封面</string>
@@ -19,6 +20,7 @@
     <string name="cover_style_keep">保留壁纸</string>
     <string name="cover_clock_section">封面与时钟</string>
     <string name="lyrics_section">锁屏歌词</string>
+    <string name="pad_section">Pad 适配</string>
     <string name="clock_size">时钟大小</string>
     <string name="clock_force_colon">时钟强制显示冒号</string>
     <string name="clock_force_colon_summary">部分样式不生效</string>
@@ -210,6 +212,10 @@
     <string name="lyrics_pad_side">Pad 横屏歌词位置</string>
     <string name="lyrics_pad_side_left">左侧</string>
     <string name="lyrics_pad_side_right">右侧</string>
+    <string name="pad_lyric_align">横屏歌词对齐方式</string>
+    <string name="pad_lyric_align_follow">跟随普通模式</string>
+    <string name="pad_cover_pos">封面位置</string>
+    <string name="pad_auto">自适应</string>
     <string name="lyrics_pad_expand">扩大歌词上下区域</string>
     <string name="lyrics_pad_expand_summary">不再受时钟顶部与通知底部的对齐限制，保留屏幕上下舒适留白</string>
     <string name="lyrics_hdr">HDR 高光歌词</string>

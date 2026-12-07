@@ -2496,6 +2496,34 @@ public class Main extends XposedModule {
         if (sCoverMode) CoverPush.pushArtAsync(true, false);
     }
 
+    static void setIslandBias(float v) {
+        Settings.ISLAND_BIAS.set(clamp01(v));
+        ModuleState.saveState();
+        Xp.log(TAG + "island cover bias = " + Settings.ISLAND_BIAS.get());
+        if (sCoverMode && coverInIsland()) CoverPush.pushArtAsync(true, false);
+    }
+
+    /**
+     * Effective vertical cover bias for full-screen mode: uses ISLAND_BIAS while cover mode
+     * coexists with the collapsed lock screen music island, and BIAS otherwise.
+     */
+    public static float activeCoverBias() {
+        if (coverInIsland() && MiniPlayerRuntime.nativeHeaderHidden()) {
+            return Settings.ISLAND_BIAS.get();
+        }
+        return Settings.BIAS.get();
+    }
+
+    /**
+     * Effective horizontal cover bias for full-screen composition: centred (0.5f) outside Pad
+     * landscape adaptation, or resolved from PAD_COVER_POS when Pad landscape mode is active.
+     */
+    public static float activeCoverXBias() {
+        if (!Settings.PAD_LANDSCAPE.on() || !ClockCollapse.padLandscape()) return 0.5f;
+        return PadLayout.resolvePadCoverXBias(
+                Settings.PAD_COVER_POS.get(), ClockCollapse.padLyricsOnRight());
+    }
+
     /**
      * The wallpaper is composed on a worker thread, where reading the live view is not safe, so
      * the size is taken once from the keyguard's own resources. DisplayMetrics rather than
@@ -2855,6 +2883,16 @@ public class Main extends XposedModule {
         main().post(() -> {
             LockLyrics.refresh();
             CoverCardLayer.refresh();
+            if (sCoverMode) CoverPush.pushArtAsync(true, false);
+        });
+    }
+
+    /** Re-composes full-screen cover when toggling between island pill and expanded media card. */
+    public static void onIslandCoverStateChanged() {
+        if (!sCoverMode || !coverInIsland()) return;
+        if (Math.abs(Settings.ISLAND_BIAS.get() - Settings.BIAS.get()) < 0.001f) return;
+        main().post(() -> {
+            if (sCoverMode) CoverPush.pushArtAsync(true, false);
         });
     }
 
@@ -3092,6 +3130,7 @@ public class Main extends XposedModule {
     /** Re-composes the cover when orientation changes between portrait and Pad landscape. */
     public static void refreshCoverForOrientation() {
         main().post(() -> {
+            CoverPush.invalidatePushedLayout();
             if (sCoverMode) CoverPush.pushArtAsync(true, false);
         });
     }
@@ -3134,6 +3173,9 @@ public class Main extends XposedModule {
         View c = sContainer;
         if (c != null) {
             int w = c.getResources().getDisplayMetrics().widthPixels;
+            if (w > 0) sScreenW = w;
+        } else if (sAppCtx != null) {
+            int w = sAppCtx.getResources().getDisplayMetrics().widthPixels;
             if (w > 0) sScreenW = w;
         }
         return sScreenW;
@@ -3328,7 +3370,7 @@ public class Main extends XposedModule {
             int sw = screenWidth(), sh = screenHeight();
             float[] rect = new float[4];
             if (!CoverCompose.sharpBandRect(art.getWidth(), art.getHeight(), sw, sh, sw, sh,
-                    Settings.BIAS.get(), rect)) {
+                    activeCoverBias(), activeCoverXBias(), rect)) {
                 return null;
             }
             return new CoverMorphMotion.Box(rect[0], rect[1], rect[2], rect[3]);
@@ -3355,9 +3397,9 @@ public class Main extends XposedModule {
             if (PadLayout.leftBandBounds(dm.heightPixels, dm.density,
                     ClockCollapse.safeTopInset(layer), ClockCollapse.safeBottomInset(layer),
                     lyricFloor, padBand)) {
-                r = Settings.COVER_STYLE.get().placeInHalf(layer.getWidth(), layer.getHeight(),
+                r = Settings.COVER_STYLE.get().placeInPadSlot(layer.getWidth(), layer.getHeight(),
                         dm.density, padBand[0] - xy[1], padBand[1] - xy[1],
-                        ClockCollapse.padLyricsOnRight());
+                        ClockCollapse.padCoverSlot());
             }
         }
         if (r == null) {
@@ -3577,6 +3619,9 @@ public class Main extends XposedModule {
         View c = sContainer;
         if (c != null) {
             int h = c.getResources().getDisplayMetrics().heightPixels;
+            if (h > 0) sScreenH = h;
+        } else if (sAppCtx != null) {
+            int h = sAppCtx.getResources().getDisplayMetrics().heightPixels;
             if (h > 0) sScreenH = h;
         }
         return sScreenH;

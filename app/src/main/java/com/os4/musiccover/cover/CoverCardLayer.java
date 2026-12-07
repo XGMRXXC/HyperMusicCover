@@ -67,7 +67,7 @@ public final class CoverCardLayer extends View implements Choreographer.FrameCal
     private ViewTreeObserver.OnPreDrawListener geometryListener;
     private boolean lastLockEligible;
     private boolean lastPadSplit;
-    private boolean lastPadRight;
+    private int lastPadCoverSlot = -1;
     private int lastWidth = -1, lastHeight = -1, lastTop = Integer.MIN_VALUE;
     private float lastClock = Float.NaN, lastMedia = Float.NaN;
 
@@ -207,18 +207,18 @@ public final class CoverCardLayer extends View implements Choreographer.FrameCal
                 int[] loc = tmpLoc;
                 getLocationOnScreen(loc);
                 boolean padSplit = ClockCollapse.padSplit();
-                boolean padRight = ClockCollapse.padLyricsOnRight();
+                int padCoverSlot = ClockCollapse.padCoverSlot();
                 float clock = ClockCollapse.contentBottomFor(CoverCardLayer.this);
                 float media = ClockCollapse.unzoomY(CoverCardLayer.this, Main.coverCardMediaTop());
                 if (lastWidth != getWidth() || lastHeight != getHeight() || lastTop != loc[1]
-                        || lastPadSplit != padSplit || (padSplit && lastPadRight != padRight)
+                        || lastPadSplit != padSplit || (padSplit && lastPadCoverSlot != padCoverSlot)
                         || Float.floatToIntBits(lastClock) != Float.floatToIntBits(clock)
                         || Float.floatToIntBits(lastMedia) != Float.floatToIntBits(media)) {
                     lastWidth = getWidth();
                     lastHeight = getHeight();
                     lastTop = loc[1];
                     lastPadSplit = padSplit;
-                    lastPadRight = padRight;
+                    lastPadCoverSlot = padCoverSlot;
                     lastClock = clock;
                     lastMedia = media;
                     // In this frame, not the next: the card has already been moved for it.
@@ -401,11 +401,16 @@ public final class CoverCardLayer extends View implements Choreographer.FrameCal
     }
 
     public static void refresh() {
-        CoverCardLayer v = sView;
-        if (v != null) {
-            v.start();
-            v.invalidate();
-        }
+        Main.main().post(() -> {
+            CoverCardLayer v = sView;
+            if (v != null) {
+                v.lastPadCoverSlot = -1;
+                v.lockPlace = null;
+                v.restPlace = null;
+                v.start();
+                v.invalidate();
+            }
+        });
     }
 
     public static void hideNow() {
@@ -694,9 +699,9 @@ public final class CoverCardLayer extends View implements Choreographer.FrameCal
             if (PadLayout.leftBandBounds(dm.heightPixels, dm.density,
                     ClockCollapse.safeTopInset(this), ClockCollapse.safeBottomInset(this),
                     lyricFloor, padBand)) {
-                return style.placeInHalf(getWidth(), getHeight(), dm.density,
+                return style.placeInPadSlot(getWidth(), getHeight(), dm.density,
                         padBand[0] - loc[1], padBand[1] - loc[1],
-                        ClockCollapse.padLyricsOnRight());
+                        ClockCollapse.padCoverSlot());
             }
         }
         float clock = ClockCollapse.contentBottomFor(this);

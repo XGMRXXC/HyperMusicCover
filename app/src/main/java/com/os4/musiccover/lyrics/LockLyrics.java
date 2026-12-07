@@ -105,6 +105,8 @@ public final class LockLyrics {
         Settings.LYRIC_ALIGN.apply((c, v) -> setAlign(v));
         Settings.PAD_LANDSCAPE.apply((c, v) -> setPadLandscape(v));
         Settings.PAD_LYRIC_SIDE.apply((c, v) -> setPadLyricSide(v));
+        Settings.PAD_LYRIC_ALIGN.apply((c, v) -> setPadLyricAlign(v));
+        Settings.PAD_COVER_POS.apply((c, v) -> setPadCoverPos(v));
         Settings.PAD_LYRIC_EXPAND.apply((c, v) -> setPadLyricExpand(v));
         Settings.LYRIC_STYLE.apply((c, v) -> setStyle(v));
         Settings.LYRIC_APPEARANCE.apply((c, v) -> {
@@ -192,6 +194,7 @@ public final class LockLyrics {
         if (view != null) view.kick();
         ClockCollapse.refresh();
         CoverCardLayer.refresh();
+        Main.refreshCoverForOrientation();
         return true;
     }
 
@@ -204,6 +207,27 @@ public final class LockLyrics {
         if (view != null) view.kick();
         ClockCollapse.refresh();
         CoverCardLayer.refresh();
+        Main.refreshCoverForOrientation();
+        return true;
+    }
+
+    /** Sets Pad landscape lyrics alignment (0 left, 1 center, 2 right, 3 follow normal, 4 auto). */
+    public static boolean setPadLyricAlign(int mode) {
+        int next = mode < 0 ? 0 : Math.min(mode, 4);
+        if (next == Settings.PAD_LYRIC_ALIGN.get()) return false;
+        Settings.PAD_LYRIC_ALIGN.set(next);
+        LyricView view = sView;
+        if (view != null) view.kick();
+        return true;
+    }
+
+    /** Sets Pad landscape cover horizontal position (0 left, 1 center, 2 right, 3 auto). */
+    public static boolean setPadCoverPos(int pos) {
+        int next = pos < 0 ? 0 : Math.min(pos, 3);
+        if (next == Settings.PAD_COVER_POS.get()) return false;
+        Settings.PAD_COVER_POS.set(next);
+        CoverCardLayer.refresh();
+        Main.refreshCoverForOrientation();
         return true;
     }
 

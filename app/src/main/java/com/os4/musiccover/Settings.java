@@ -629,6 +629,15 @@ public final class Settings {
             })
             .file("bias");
 
+    /** Vertical cover position while cover mode coexists with the lock screen music island. */
+    public static final Real ISLAND_BIAS = new Real(SettingSpec.ISLAND_BIAS)
+            .op("islandbias", "v", Absent.DEFAULT).save(Save.NONE)
+            .apply((c, v) -> {
+                Main.setIslandBias(v);
+                return true;
+            })
+            .file("islandbias");
+
     /**
      * Only the mode is the user's: the square's size, place and corners are fixed, and
      * covercardfill, covercardpos, covercardcorner and the dp covercardsize are not read back -
@@ -1062,6 +1071,20 @@ public final class Settings {
             .clamp(v -> v <= 0 ? 0 : 1)
             .file("padlyricside", () -> String.valueOf(Settings.PAD_LYRIC_SIDE.get()),
                     v -> Settings.PAD_LYRIC_SIDE.set(Settings.PAD_LYRIC_SIDE.checked(Integer.parseInt(v))));
+
+    /** Pad landscape lyrics alignment: 0 left, 1 center, 2 right, 3 follow normal, 4 auto. */
+    public static final Int PAD_LYRIC_ALIGN = new Int(SettingSpec.PAD_LYRIC_ALIGN)
+            .op("padlyricalign", "v", Absent.KEEP).save(Save.SOON)
+            .clamp(v -> v < 0 ? 0 : Math.min(v, 4))
+            .file("padlyricalign", () -> String.valueOf(Settings.PAD_LYRIC_ALIGN.get()),
+                    v -> Settings.PAD_LYRIC_ALIGN.set(Settings.PAD_LYRIC_ALIGN.checked(Integer.parseInt(v))));
+
+    /** Pad landscape cover position: 0 left, 1 center, 2 right, 3 auto (follow lyrics side). */
+    public static final Int PAD_COVER_POS = new Int(SettingSpec.PAD_COVER_POS)
+            .op("padcoverpos", "v", Absent.KEEP).save(Save.SOON)
+            .clamp(v -> v < 0 ? 0 : Math.min(v, 3))
+            .file("padcoverpos", () -> String.valueOf(Settings.PAD_COVER_POS.get()),
+                    v -> Settings.PAD_COVER_POS.set(Settings.PAD_COVER_POS.checked(Integer.parseInt(v))));
 
     /** Expand Pad landscape lyrics band toward top/bottom screen edges with comfortable margins. */
     public static final Bool PAD_LYRIC_EXPAND = new Bool(SettingSpec.PAD_LYRIC_EXPAND)
