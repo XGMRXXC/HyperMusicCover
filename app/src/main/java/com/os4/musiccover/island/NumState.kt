@@ -34,6 +34,10 @@ internal object NumState {
     @Volatile var inNumber: Boolean? = null
         private set
 
+    /** Java-callable check for whether notifications are currently folded into the N-notifications pill. */
+    @JvmStatic
+    fun isNumberFolded(): Boolean = inNumber == true
+
     private var modelRef: WeakReference<Any>? = null
     private var countRef: WeakReference<View>? = null
 

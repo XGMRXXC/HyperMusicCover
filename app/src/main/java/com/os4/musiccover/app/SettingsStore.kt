@@ -247,6 +247,10 @@ object SettingsStore {
             padLyricAlign = p.getInt(SettingSpec.PAD_LYRIC_ALIGN.key, state.padLyricAlign),
             padCoverPos = p.getInt(SettingSpec.PAD_COVER_POS.key, state.padCoverPos),
             padLyricExpand = p.getBoolean(SettingSpec.PAD_LYRIC_EXPAND.key, state.padLyricExpand),
+            padThreeFingerSwipe = p.getBoolean(
+                SettingSpec.PAD_THREE_FINGER_SWIPE.key,
+                state.padThreeFingerSwipe,
+            ),
             lyricSizeSp = p.getFloat(SettingSpec.LYRIC_SIZE.key, state.lyricSizeSp),
             lyricBgSizeSp = p.getFloat(SettingSpec.LYRIC_BG_SIZE.key, state.lyricBgSizeSp),
             lyricTransSizeSp = p.getFloat(SettingSpec.LYRIC_TRANS_SIZE.key, state.lyricTransSizeSp),

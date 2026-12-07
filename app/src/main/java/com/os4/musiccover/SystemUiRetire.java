@@ -139,6 +139,7 @@ public final class SystemUiRetire {
         group(warnings, "media card", SystemUiRetire::retireMediaCard);
         group(warnings, "islands", SystemUiRetire::retireIslands);
         group(warnings, "shade", SystemUiRetire::retireShade);
+        group(warnings, "lock taps", LockTaps::retire);
         group(warnings, "immersive", SystemUiRetire::retireImmersive);
         group(warnings, "sessions", Main::retireSessions);
     }

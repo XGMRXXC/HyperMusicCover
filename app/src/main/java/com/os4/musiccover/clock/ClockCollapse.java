@@ -311,6 +311,101 @@ public final class ClockCollapse {
         return Settings.PAD_LYRIC_SIDE.get() == PadLayout.LYRICS_RIGHT;
     }
 
+    /**
+     * Animated Pad landscape split position: 0 = lyrics on left / clock on right,
+     * 1 = lyrics on right / clock on left. Driven by a critically damped spring during a
+     * three-finger side swap so clock, notifications, and lyrics glide in lockstep.
+     */
+    private static volatile float sPadSidePos = Float.NaN;
+    private static float sPadSideVel;
+    private static volatile boolean sPadSideAnim;
+    private static long sPadSideLastNs;
+    private static Choreographer.FrameCallback sPadSideFrame;
+
+    /** Live visual Pad split progress in [0..1] (0 = lyrics left, 1 = lyrics right). */
+    public static float padSidePos() {
+        if (sPadSideAnim && !Float.isNaN(sPadSidePos)) return sPadSidePos;
+        return padLyricsOnRight() ? 1f : 0f;
+    }
+
+    /** Whether the Pad landscape side-swap spring is currently gliding between halves. */
+    public static boolean padSideAnimating() {
+        return sPadSideAnim;
+    }
+
+    /** Starts or retargets the Pad landscape side-swap spring on the main thread. */
+    public static void animatePadSideSwap(boolean fromRight, boolean toRight) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            Main.main().post(() -> animatePadSideSwap(fromRight, toRight));
+            return;
+        }
+        if (!active() || !padSplit() || sPhase == Phase.AOD) {
+            stopPadSideAnim();
+            return;
+        }
+        if (!sPadSideAnim || Float.isNaN(sPadSidePos)) {
+            sPadSidePos = fromRight ? 1f : 0f;
+            sPadSideVel = 0f;
+        }
+        Choreographer.FrameCallback prev = sPadSideFrame;
+        if (prev != null) {
+            sPadSideFrame = null;
+            Gen.unframe(prev);
+        }
+        sPadSideAnim = true;
+        sPadSideLastNs = 0L;
+        sPadSideFrame = new Choreographer.FrameCallback() {
+            @Override
+            public void doFrame(long frameTimeNanos) {
+                if (sPadSideFrame != this) return;
+                if (!Gen.live() || !active() || !padSplit() || sPhase == Phase.AOD) {
+                    stopPadSideAnim();
+                    return;
+                }
+                float dt = sPadSideLastNs == 0L ? (1f / 60f)
+                        : (frameTimeNanos - sPadSideLastNs) * 1e-9f;
+                sPadSideLastNs = frameTimeNanos;
+                if (dt < 0.001f) dt = 0.001f;
+                else if (dt > 0.05f) dt = 0.05f;
+
+                float target = padLyricsOnRight() ? 1f : 0f;
+                float response = Math.max(0.32f, Math.min(0.55f, Settings.SPRING.get()));
+                float w0 = (float) (2.0 * Math.PI / response);
+                float x0 = sPadSidePos - target;
+                float v0 = sPadSideVel;
+                float decay = (float) Math.exp(-w0 * dt);
+                float c2 = v0 + w0 * x0;
+                sPadSidePos = target + (x0 + c2 * dt) * decay;
+                sPadSideVel = (c2 - w0 * (x0 + c2 * dt)) * decay;
+
+                if (Math.abs(sPadSidePos - target) < 0.0008f
+                        && Math.abs(sPadSideVel) < 0.002f) {
+                    sPadSidePos = target;
+                    sPadSideVel = 0f;
+                    sPadSideAnim = false;
+                    sPadSideFrame = null;
+                } else {
+                    Gen.frame(this);
+                }
+                invalidate();
+                LockLyrics.kickView();
+            }
+        };
+        Gen.frame(sPadSideFrame);
+        invalidate();
+        LockLyrics.kickView();
+    }
+
+    private static void stopPadSideAnim() {
+        Choreographer.FrameCallback f = sPadSideFrame;
+        sPadSideFrame = null;
+        if (f != null) Gen.unframe(f);
+        sPadSideAnim = false;
+        sPadSidePos = Float.NaN;
+        sPadSideVel = 0f;
+        sPadSideLastNs = 0L;
+    }
+
     /** Whether Pad landscape split mode expands lyrics vertically beyond clock/notification bounds. */
     public static boolean padLyricExpand() {
         return Settings.PAD_LYRIC_EXPAND.on();
@@ -902,6 +997,7 @@ public final class ClockCollapse {
 
     public static void onDetached() {
         uninstall();
+        stopPadSideAnim();
         // A transition that was running has lost its views; land it where it was going.
         if (sPhase == Phase.ENTER) {
             stopFrame();
@@ -1913,6 +2009,7 @@ public final class ClockCollapse {
     private static void releaseNow(String why) {
         boolean was = sPhase != Phase.OFF || Main.sHoldY != null;
         stopFrame();
+        stopPadSideAnim();
         sPhase = Phase.OFF;
         sExitToAod = false;
         sPadSplitOnExit = false;
@@ -2003,7 +2100,8 @@ public final class ClockCollapse {
             if (v != null && v.getTranslationX() != 0f) v.setTranslationX(0f);
         }
         sNotifTouched.clear();
-        sLastNotifShift = Float.NaN;
+        sLastNotifShiftL = Float.NaN;
+        sLastNotifShiftR = Float.NaN;
         sLastPadFloorValid = false;
         sLastPadClockFloor = Float.NaN;
         clearCompanions();
@@ -2268,9 +2366,9 @@ public final class ClockCollapse {
     private static final java.util.WeakHashMap<View, Boolean> sNotifTouched =
             new java.util.WeakHashMap<>();
     /** Cached Pad split notification shift and clock floor held steady while control centre is open. */
-    private static float sLastNotifShift = Float.NaN;
+    private static float sLastNotifShiftL = Float.NaN;
+    private static float sLastNotifShiftR = Float.NaN;
     private static int sLastNotifSw;
-    private static boolean sLastNotifRight;
     private static boolean sLastPadFloorValid;
     private static float sLastPadClockFloor = Float.NaN;
     private static int sLastPadFloorSw;
@@ -2284,9 +2382,10 @@ public final class ClockCollapse {
 
     private static float clockHalfMidX() {
         View c = Main.sContainer;
-        return c == null ? Float.NaN
-                : PadLayout.clockCenterX(c.getResources().getDisplayMetrics().widthPixels,
-                        padLyricsOnRight());
+        if (c == null) return Float.NaN;
+        int sw = c.getResources().getDisplayMetrics().widthPixels;
+        if (sw <= 0) return Float.NaN;
+        return sw * (0.75f - 0.5f * padSidePos());
     }
 
     /** The middle of what a date view inks, in its own x: the text's, not the view's box. */
@@ -2733,9 +2832,9 @@ public final class ClockCollapse {
             boolean lyricsRight = padLyricsOnRight();
             boolean holdPadLayout = Main.controlCenterShown() || (c != null && c.getAlpha() < 0.99f);
             float rightFloor;
-            if (holdPadLayout && sLastPadFloorValid
+            if ((holdPadLayout || sPadSideAnim) && sLastPadFloorValid
                     && sLastPadFloorSw == sw && sLastPadFloorSh == sh
-                    && sLastPadFloorRight == lyricsRight) {
+                    && (sPadSideAnim || sLastPadFloorRight == lyricsRight)) {
                 rightFloor = sLastPadClockFloor;
             } else {
                 rightFloor = Main.clockHalfFloorOnScreen(sw, sh, !lyricsRight);
@@ -3326,14 +3425,14 @@ public final class ClockCollapse {
                 : stack.getResources().getDisplayMetrics();
         int sw = dm.widthPixels;
         float d = dm.density;
-        boolean lyricsRight = padLyricsOnRight();
-        boolean hasCachedShift = !Float.isNaN(sLastNotifShift)
-                && sLastNotifSw == sw && sLastNotifRight == lyricsRight;
+        float sidePos = padSidePos();
+        boolean hasCachedShift = !Float.isNaN(sLastNotifShiftL)
+                && !Float.isNaN(sLastNotifShiftR) && sLastNotifSw == sw;
 
         float shift;
         boolean holdPadLayout = Main.controlCenterShown() || (c != null && c.getAlpha() < 0.99f);
         if (holdPadLayout && hasCachedShift) {
-            shift = sLastNotifShift;
+            shift = sLastNotifShiftL + (sLastNotifShiftR - sLastNotifShiftL) * sidePos;
         } else {
             float stackLeft0 = parentLeft(stack) + stack.getLeft();
             float minL = Float.POSITIVE_INFINITY, maxR = Float.NEGATIVE_INFINITY;
@@ -3357,7 +3456,7 @@ public final class ClockCollapse {
             }
             if (!(maxR > minL)) {
                 if (hasCachedShift) {
-                    shift = sLastNotifShift;
+                    shift = sLastNotifShiftL + (sLastNotifShiftR - sLastNotifShiftL) * sidePos;
                 } else {
                     if (anyMaxR > anyMinL) {
                         minL = anyMinL;
@@ -3375,18 +3474,22 @@ public final class ClockCollapse {
                     }
                     float contentW = maxR - minL;
                     if (!(contentW > 0f)) return;
-                    shift = PadLayout.notificationShiftX(sw, d, minL, contentW, lyricsRight);
-                    sLastNotifShift = shift;
+                    float shiftL = PadLayout.notificationShiftX(sw, d, minL, contentW, false);
+                    float shiftR = PadLayout.notificationShiftX(sw, d, minL, contentW, true);
+                    sLastNotifShiftL = shiftL;
+                    sLastNotifShiftR = shiftR;
                     sLastNotifSw = sw;
-                    sLastNotifRight = lyricsRight;
+                    shift = shiftL + (shiftR - shiftL) * sidePos;
                 }
             } else {
                 float contentW = maxR - minL;
                 if (!(contentW > 0f)) return;
-                shift = PadLayout.notificationShiftX(sw, d, minL, contentW, lyricsRight);
-                sLastNotifShift = shift;
+                float shiftL = PadLayout.notificationShiftX(sw, d, minL, contentW, false);
+                float shiftR = PadLayout.notificationShiftX(sw, d, minL, contentW, true);
+                sLastNotifShiftL = shiftL;
+                sLastNotifShiftR = shiftR;
                 sLastNotifSw = sw;
-                sLastNotifRight = lyricsRight;
+                shift = shiftL + (shiftR - shiftL) * sidePos;
             }
         }
         float tx = shift * notifK;

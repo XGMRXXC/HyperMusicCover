@@ -245,8 +245,9 @@ public final class PadLayout {
         float defaultBottom = screenH
                 - Math.max(sBot + CLOCK_VERTICAL_MARGIN_DP * density, screenH * EDGE_HEIGHT_SHARE);
         float bottomBound = defaultBottom;
-        if (Float.isFinite(rightFloorY) && rightFloorY > topBound + 96f * density) {
-            bottomBound = Math.min(defaultBottom, rightFloorY - CLOCK_FLOOR_GAP_DP * density);
+        if (Float.isFinite(rightFloorY)) {
+            bottomBound = Math.max(topBound + 2f,
+                    Math.min(defaultBottom, rightFloorY - CLOCK_FLOOR_GAP_DP * density));
         }
         float availH = bottomBound - topBound;
         if (availH <= 1f) return false;
@@ -372,5 +373,40 @@ public final class PadLayout {
         out[2] = bandW;
         out[3] = bandH;
         return true;
+    }
+
+    /** Minimum horizontal travel (in dp) for a Pad three-finger horizontal swipe gesture. */
+    public static final float THREE_FINGER_SWIPE_MIN_DP = 64f;
+
+    /**
+     * Classifies three-finger displacement: returns {@code -1} for a valid swipe left,
+     * {@code +1} for a valid swipe right, or {@code 0} when the fingers have not yet completed a
+     * coherent horizontal swipe. Rejects pinch/spread and vertical swipes (e.g. screenshot).
+     */
+    public static int classifyThreeFingerHorizontalSwipe(
+            float dx0, float dy0, float dx1, float dy1, float dx2, float dy2, float minDx) {
+        if (!Float.isFinite(minDx) || minDx <= 0f) return 0;
+        float avgDx = (dx0 + dx1 + dx2) / 3f;
+        float avgDy = (dy0 + dy1 + dy2) / 3f;
+        float absDx = Math.abs(avgDx);
+        float absDy = Math.abs(avgDy);
+        if (absDx < minDx || absDx < absDy * 1.6f) return 0;
+        float perFingerMin = minDx * 0.45f;
+        if (avgDx > 0f) {
+            return (dx0 >= perFingerMin && dx1 >= perFingerMin && dx2 >= perFingerMin) ? 1 : 0;
+        }
+        return (dx0 <= -perFingerMin && dx1 <= -perFingerMin && dx2 <= -perFingerMin) ? -1 : 0;
+    }
+
+    /**
+     * Whether three-finger motion is clearly vertical (e.g. HyperOS three-finger screenshot),
+     * so horizontal tracking should disarm early for this gesture.
+     */
+    public static boolean isThreeFingerVerticalSwipe(
+            float dx0, float dy0, float dx1, float dy1, float dx2, float dy2, float minDx) {
+        if (!Float.isFinite(minDx) || minDx <= 0f) return false;
+        float absDx = Math.abs((dx0 + dx1 + dx2) / 3f);
+        float absDy = Math.abs((dy0 + dy1 + dy2) / 3f);
+        return absDy >= minDx * 0.85f && absDy > absDx * 1.2f;
     }
 }

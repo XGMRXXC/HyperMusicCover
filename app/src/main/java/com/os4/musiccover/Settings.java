@@ -1091,6 +1091,11 @@ public final class Settings {
             .op("padlyricexpand", "on", Absent.TOGGLE)
             .file("padlyricexpand");
 
+    /** Allow three-finger horizontal swipe on lock screen to toggle Pad lyric side (left/right). */
+    public static final Bool PAD_THREE_FINGER_SWIPE = new Bool(SettingSpec.PAD_THREE_FINGER_SWIPE)
+            .op("padthreefingerswipe", "on", Absent.TOGGLE)
+            .file("padthreefingerswipe");
+
     /**
      * Immutable snapshot: the UI, renderer and state loader all use the same validated values. The
      * three sizes and three weights are the user's (the 歌词外观 page); the band's other three

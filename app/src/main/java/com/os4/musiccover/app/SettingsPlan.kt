@@ -49,6 +49,7 @@ internal object SettingsPlan {
         SettingSpec.PAD_LYRIC_ALIGN,
         SettingSpec.PAD_COVER_POS,
         SettingSpec.PAD_LYRIC_EXPAND,
+        SettingSpec.PAD_THREE_FINGER_SWIPE,
         SettingSpec.LYRIC_SIZE,
         SettingSpec.LYRIC_BG_SIZE,
         SettingSpec.LYRIC_TRANS_SIZE,

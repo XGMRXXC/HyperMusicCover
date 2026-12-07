@@ -641,6 +641,16 @@ private fun PadGroup(
                         ModuleBridge.setPadLyricExpand(context, it)
                     },
                 )
+                SwitchPreference(
+                    title = stringResource(R.string.pad_three_finger_swipe),
+                    summary = stringResource(R.string.pad_three_finger_swipe_summary),
+                    checked = module.padThreeFingerSwipe,
+                    enabled = enabled,
+                    onCheckedChange = {
+                        onChange(module.copy(padThreeFingerSwipe = it))
+                        ModuleBridge.setPadThreeFingerSwipe(context, it)
+                    },
+                )
             }
         }
     }

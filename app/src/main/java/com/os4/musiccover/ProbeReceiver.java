@@ -613,7 +613,11 @@ final class ProbeReceiver extends ProbeGuard.Receiver {
                     + " lastTwoTrail=" + LockTaps.sTwoTrailLast + " cancelled=" + LockTaps.sTwoCancelled
                     + " last=" + LockTaps.sTwoWhy
                     + " lyrics=" + Settings.LYRICS.on()
-                    + " tap=" + (LockLyrics.sTapHidden ? "hidden" : "shown"));
+                    + " tap=" + (LockLyrics.sTapHidden ? "hidden" : "shown")
+                    + " threeMon=" + LockTaps.sThreeMonitorActive
+                    + " threeSeen=" + LockTaps.sThreeSeen
+                    + " threeFired=" + LockTaps.sThreeFiredCount
+                    + " threeWhy=" + LockTaps.sThreeWhy);
         } else if ("cardvideo".equals(op)) {
             // The square card's motion cover, fixed file for now; see CardVideo.
             if (i.getBooleanExtra("stats", false)) {

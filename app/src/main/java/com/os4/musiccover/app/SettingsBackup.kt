@@ -42,6 +42,7 @@ object SettingsBackup {
     private const val KEY_PAD_LYRIC_ALIGN = "padLyricAlign"
     private const val KEY_PAD_COVER_POS = "padCoverPos"
     private const val KEY_PAD_LYRIC_EXPAND = "padLyricExpand"
+    private const val KEY_PAD_THREE_FINGER_SWIPE = "padThreeFingerSwipe"
     private const val KEY_LYRICS_SIZE = "lyricsSize"
     private const val KEY_LYRICS_BG_SIZE = "lyricsBackingSize"
     private const val KEY_LYRICS_TRANS_SIZE = "lyricsTranslationSize"
@@ -96,6 +97,7 @@ object SettingsBackup {
             json.put(KEY_PAD_LYRIC_ALIGN, module.padLyricAlign)
             json.put(KEY_PAD_COVER_POS, module.padCoverPos)
             json.put(KEY_PAD_LYRIC_EXPAND, module.padLyricExpand)
+            json.put(KEY_PAD_THREE_FINGER_SWIPE, module.padThreeFingerSwipe)
             json.put(KEY_LYRICS_SIZE, module.lyricSizeSp.toDouble())
             json.put(KEY_LYRICS_BG_SIZE, module.lyricBgSizeSp.toDouble())
             json.put(KEY_LYRICS_TRANS_SIZE, module.lyricTransSizeSp.toDouble())
@@ -205,6 +207,12 @@ object SettingsBackup {
             }
             if (obj.has(KEY_PAD_LYRIC_EXPAND)) {
                 ModuleBridge.setPadLyricExpand(context, obj.getBoolean(KEY_PAD_LYRIC_EXPAND))
+            }
+            if (obj.has(KEY_PAD_THREE_FINGER_SWIPE)) {
+                ModuleBridge.setPadThreeFingerSwipe(
+                    context,
+                    obj.getBoolean(KEY_PAD_THREE_FINGER_SWIPE),
+                )
             }
             if (obj.has(KEY_LYRICS_SIZE)) {
                 ModuleBridge.setLyricStyle(context, "size", obj.getDouble(KEY_LYRICS_SIZE).toFloat())

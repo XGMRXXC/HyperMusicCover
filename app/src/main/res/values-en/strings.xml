@@ -211,6 +211,8 @@
     <string name="pad_auto">Auto</string>
     <string name="lyrics_pad_expand">Expand lyric vertical area</string>
     <string name="lyrics_pad_expand_summary">Extend lyrics vertically with comfortable top/bottom margins independent of clock and notifications</string>
+    <string name="pad_three_finger_swipe">Three-finger horizontal swipe to swap side</string>
+    <string name="pad_three_finger_swipe_summary">Swipe left or right with three fingers on the lock screen to switch lyrics between left and right</string>
     <string name="lyrics_hdr">HDR highlight</string>
     <string name="lyrics_hdr_unsupported">This screen does not support HDR</string>
     <string name="lyrics_keep_on">Keep the screen on for lyrics</string>

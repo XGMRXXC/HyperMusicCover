@@ -177,6 +177,7 @@ public final class ModuleState {
             setting(Settings.PAD_LYRIC_ALIGN),
             setting(Settings.PAD_COVER_POS),
             setting(Settings.PAD_LYRIC_EXPAND),
+            setting(Settings.PAD_THREE_FINGER_SWIPE),
             // lyricmaxlines is not read: every overlapping line is lit, see LyricFocus.
             setting(Settings.LYRIC_STYLE),
             setting(Settings.LYRIC_APPEARANCE),

@@ -114,6 +114,22 @@ public class PadLayoutTest {
         assertTrue("clock scaled down to clear right-half card", cardOut[1] < 400f);
         assertTrue("clock bottom clears media card",
                 cardOut[0] + inkHeight <= 1100f - 16f * 2.5f + 1f);
+
+        // Swiping notifications upward past the top quarter must shrink monotonically and never
+        // snap back to full size once rightFloorY drops below topBound + 96dp.
+        float[] sweepOut = new float[3];
+        float[] floors = {1200f, 900f, 650f, 500f, 420f, 340f, 240f, 150f, 50f, 0f, -40f};
+        float prevUnit = Float.POSITIVE_INFINITY;
+        for (float floor : floors) {
+            assertTrue("placeRightClock succeeds for floor=" + floor,
+                    PadLayout.placeRightClock(3008, 1880, 2.87f, 70f, 50f, floor,
+                            400f, 650f, 950f, 400f, 80f, 0f, sweepOut));
+            assertTrue("clock unit must not jump larger as notifications scroll up (floor="
+                            + floor + ", unit=" + sweepOut[1] + ", prev=" + prevUnit + ")",
+                    sweepOut[1] <= prevUnit + 0.01f);
+            prevUnit = sweepOut[1];
+        }
+        assertTrue("clock stays compact when notifications reach top", prevUnit < 200f);
     }
 
     @Test
@@ -265,5 +281,31 @@ public class PadLayoutTest {
         assertEquals(800f, rL.x + rL.side * 0.5f, 0.5f);
         assertEquals(1600f, rC.x + rC.side * 0.5f, 0.5f);
         assertEquals(2400f, rR.x + rR.side * 0.5f, 0.5f);
+    }
+
+    @Test
+    public void classifiesThreeFingerHorizontalSwipeAndRejectsVerticalOrPinch() {
+        float minDx = 160f;
+        // Coherent three-finger swipe right / left.
+        assertEquals(1, PadLayout.classifyThreeFingerHorizontalSwipe(
+                180f, 10f, 195f, -5f, 170f, 15f, minDx));
+        assertEquals(-1, PadLayout.classifyThreeFingerHorizontalSwipe(
+                -185f, 12f, -175f, 8f, -190f, -10f, minDx));
+
+        // Too short (jitter / tap) -> ignored.
+        assertEquals(0, PadLayout.classifyThreeFingerHorizontalSwipe(
+                60f, 5f, 55f, 3f, 65f, 2f, minDx));
+
+        // Vertical three-finger screenshot swipe -> rejected and flagged vertical.
+        assertEquals(0, PadLayout.classifyThreeFingerHorizontalSwipe(
+                20f, 220f, 15f, 210f, 10f, 230f, minDx));
+        assertTrue(PadLayout.isThreeFingerVerticalSwipe(
+                20f, 220f, 15f, 210f, 10f, 230f, minDx));
+        assertFalse(PadLayout.isThreeFingerVerticalSwipe(
+                180f, 10f, 195f, -5f, 170f, 15f, minDx));
+
+        // Pinch / opposite horizontal directions -> rejected.
+        assertEquals(0, PadLayout.classifyThreeFingerHorizontalSwipe(
+                220f, 0f, 210f, 0f, -40f, 0f, minDx));
     }
 }

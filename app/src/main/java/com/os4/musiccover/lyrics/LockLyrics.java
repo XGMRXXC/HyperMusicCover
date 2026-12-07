@@ -108,6 +108,8 @@ public final class LockLyrics {
         Settings.PAD_LYRIC_ALIGN.apply((c, v) -> setPadLyricAlign(v));
         Settings.PAD_COVER_POS.apply((c, v) -> setPadCoverPos(v));
         Settings.PAD_LYRIC_EXPAND.apply((c, v) -> setPadLyricExpand(v));
+        Settings.PAD_THREE_FINGER_SWIPE.apply(
+                (c, v) -> com.os4.musiccover.LockTaps.setPadThreeFingerSwipe(v));
         Settings.LYRIC_STYLE.apply((c, v) -> setStyle(v));
         Settings.LYRIC_APPEARANCE.apply((c, v) -> {
             setAppearance(v);
@@ -195,20 +197,36 @@ public final class LockLyrics {
         ClockCollapse.refresh();
         CoverCardLayer.refresh();
         Main.refreshCoverForOrientation();
+        com.os4.musiccover.LockTaps.syncThreeFingerMonitor();
         return true;
     }
 
     /** Switches which half of a landscape Pad holds pure lyrics (0 left, 1 right). */
     public static boolean setPadLyricSide(int side) {
+        return setPadLyricSide(side, false);
+    }
+
+    /** Switches Pad landscape lyric half, optionally animating clock, notifications, and lyrics across halves. */
+    public static boolean setPadLyricSide(int side, boolean animate) {
         int next = side <= 0 ? 0 : 1;
         if (next == Settings.PAD_LYRIC_SIDE.get()) return false;
+        boolean wasRight = ClockCollapse.padLyricsOnRight();
         Settings.PAD_LYRIC_SIDE.set(next);
+        if (animate) {
+            ClockCollapse.animatePadSideSwap(wasRight, ClockCollapse.padLyricsOnRight());
+        }
         LyricView view = sView;
         if (view != null) view.kick();
         ClockCollapse.refresh();
         CoverCardLayer.refresh();
         Main.refreshCoverForOrientation();
         return true;
+    }
+
+    /** Wakes the live lyric view to redraw/step (used by ClockCollapse's side-swap spring). */
+    public static void kickView() {
+        LyricView view = sView;
+        if (view != null) view.kick();
     }
 
     /** Sets Pad landscape lyrics alignment (0 left, 1 center, 2 right, 3 follow normal, 4 auto). */

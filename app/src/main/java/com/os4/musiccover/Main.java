@@ -1660,6 +1660,7 @@ public class Main extends XposedModule {
         // run's re-entry - exactly where loadState used to do it. Booted at process start there
         // is none yet; the attach does it then, and an adoption after its boot step.
         if (sContainer != null) ModuleState.applyRestored();
+        LockTaps.syncThreeFingerMonitor();
         // 高德 running already has the 「高德公交地铁」 switch's default until it is told.
         AmapTransitScene.INSTANCE.tellAmap(ctx);
         // Again at startup, not only when the switch is touched: the flag the always-on display
@@ -3190,6 +3191,7 @@ public class Main extends XposedModule {
         float floor = Float.NaN;
         View card = MediaCard.sCardGuarded != null ? MediaCard.sCardGuarded : LockLyrics.card();
         if (card != null && card.isShown() && card.isAttachedToWindow()
+                && card.getAlpha() > 0.01f
                 && card.getWidth() > 0 && card.getHeight() > 0) {
             card.getLocationOnScreen(LOC_HALF_FLOOR);
             int left = LOC_HALF_FLOOR[0];
@@ -3199,11 +3201,12 @@ public class Main extends XposedModule {
                     : PadLayout.overlapsLeftHalf(left, right, sw);
             if (overlaps) {
                 float top = LOC_HALF_FLOOR[1] + MiniPlayerRuntime.cardHeldDy(card);
-                if (top > sh * 0.25f && top <= sh) floor = top;
+                if (top + card.getHeight() > 0f && top <= sh) floor = top;
             }
         }
         ViewGroup stack = notificationStack();
         if (stack != null && stack.isShown()) {
+            boolean foldedState = com.os4.musiccover.island.NumState.isNumberFolded();
             for (int i = 0; i < stack.getChildCount(); i++) {
                 View child = stack.getChildAt(i);
                 if (child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0.01f
@@ -3212,6 +3215,7 @@ public class Main extends XposedModule {
                 if (!cls.contains("ExpandableNotificationRow") && !cls.contains("MediaHeader")) {
                     continue;
                 }
+                if (foldedState && isFoldedNotifRow(child)) continue;
                 child.getLocationOnScreen(LOC_HALF_FLOOR);
                 int left = LOC_HALF_FLOOR[0];
                 int right = left + child.getWidth();
@@ -3220,7 +3224,7 @@ public class Main extends XposedModule {
                         : PadLayout.overlapsLeftHalf(left, right, sw);
                 if (overlaps) {
                     float top = LOC_HALF_FLOOR[1];
-                    if (top > sh * 0.25f && top <= sh) {
+                    if (top + child.getHeight() > 0f && top <= sh) {
                         floor = Float.isNaN(floor) ? top : Math.min(floor, top);
                     }
                 }
@@ -3233,6 +3237,19 @@ public class Main extends XposedModule {
             }
         }
         return floor;
+    }
+
+    /** Whether a notification stack row is folded to transparent inside HyperOS's N-notifications pill. */
+    private static boolean isFoldedNotifRow(View child) {
+        try {
+            Object inj = Xp.callMethod(child, "getInjector");
+            if (inj != null) {
+                Object a = Xp.getObjectField(inj, "numStateAlpha");
+                if (a instanceof Number && ((Number) a).floatValue() <= 0.01f) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     /**
@@ -4882,6 +4899,34 @@ public class Main extends XposedModule {
                 + (android.os.SystemClock.uptimeMillis() - t0) + "ms";
         // The button's icon names the other page, and nothing else redraws the card for it.
         MediaCard.kickCardFrame();
+        return null;
+    }
+
+    /**
+     * Toggles the Pad landscape split-screen lyrics half (left <-> right) in response to a
+     * lock-screen three-finger horizontal swipe. Returns null when toggled, or a short reason when
+     * blocked.
+     */
+    static String togglePadLyricSideBySwipe() {
+        if (!Settings.PAD_LANDSCAPE.on()) return "blocked: pad landscape off";
+        if (!Settings.PAD_THREE_FINGER_SWIPE.on()) return "blocked: three-finger swipe off";
+        if (!ClockCollapse.padSplit()) return "blocked: pad split not active";
+        View c = sContainer;
+        String no = !screenOn() ? "the screen is off"
+                : !keyguardShowing() ? "the keyguard is not showing"
+                : c == null ? "no clock container"
+                : !c.isShown() ? "the clock container is hidden"
+                : bouncerUp() ? "the bouncer is up"
+                : controlCenterUp() ? "the control centre is up"
+                : ChargeAnim.chargeAnimUp() ? "the charging animation is up"
+                : ImmersiveHost.holdsClock() ? "an immersive page is open"
+                : null;
+        if (no != null) return "blocked: " + no;
+        int next = ClockCollapse.padLyricsOnRight() ? PadLayout.LYRICS_LEFT : PadLayout.LYRICS_RIGHT;
+        if (!LockLyrics.setPadLyricSide(next, true)) return "blocked: side unchanged";
+        ModuleState.saveStateSoon();
+        Xp.log(TAG + "three-finger swipe toggled pad lyric side -> "
+                + (next == PadLayout.LYRICS_RIGHT ? "right" : "left"));
         return null;
     }
 

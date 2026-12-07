@@ -234,6 +234,388 @@ public final class LockTaps {
         else sTwoWhy = why;
     }
 
+    // ---- three-finger horizontal swipe: Pad landscape lyric side toggle (left <-> right)
+
+    private static ClassLoader sHostCl;
+    private static Object sThreeMonitor;
+    private static Object sThreeReceiver;
+    private static Object sThreeNativeMonitor;
+    private static java.lang.reflect.Method sThreePilfer;
+
+    /** Diagnostics for `op twotap`: SystemUI gesture monitor state and 3-finger swipe results. */
+    static volatile boolean sThreeMonitorActive;
+    static int sThreeSeen, sThreeFiredCount;
+    static String sThreeWhy = "nothing yet";
+
+    private static boolean sThreeActive;
+    private static boolean sThreeFired;
+    private static boolean sThreeSwallow;
+    private static int sThreeId0 = -1, sThreeId1 = -1, sThreeId2 = -1;
+    private static float sThreeX0, sThreeY0, sThreeX1, sThreeY1, sThreeX2, sThreeY2;
+
+    /** Applies the three-finger swipe toggle and starts/stops the SystemUI gesture monitor. */
+    public static boolean setPadThreeFingerSwipe(boolean on) {
+        if (on == Settings.PAD_THREE_FINGER_SWIPE.on()) return false;
+        Settings.PAD_THREE_FINGER_SWIPE.set(on);
+        syncThreeFingerMonitor();
+        return true;
+    }
+
+    /**
+     * Starts or disposes the SystemUI InputMonitorCompat gesture monitor according to current
+     * settings. HyperOS's MiuiMultiFingerGestureManager pilfers 3-finger touches from
+     * NotificationShadeWindowView as soon as the 3rd finger lands, so a spy gesture monitor
+     * stacked above miui-gesture is needed to receive the full 3-finger MOVE stream on lock screen.
+     */
+    public static void syncThreeFingerMonitor() {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            syncThreeFingerMonitorOnMain();
+        } else {
+            Main.main().post(LockTaps::syncThreeFingerMonitorOnMain);
+        }
+    }
+
+    private static void syncThreeFingerMonitorOnMain() {
+        boolean want = Gen.live()
+                && Settings.PAD_LANDSCAPE.on()
+                && Settings.PAD_THREE_FINGER_SWIPE.on();
+        if (!want) {
+            stopThreeFingerMonitor();
+            return;
+        }
+        if (sThreeMonitor != null) return;
+        startThreeFingerMonitor();
+    }
+
+    private static void startThreeFingerMonitor() {
+        ClassLoader cl = sHostCl;
+        if (cl == null) return;
+        Object monitor = null;
+        try {
+            Class<?> monCls = Class.forName(
+                    "com.android.systemui.shared.system.InputMonitorCompat", false, cl);
+            Class<?> listenerCls = Class.forName(
+                    "com.android.systemui.shared.system.InputChannelCompat$InputEventListener",
+                    false, cl);
+            monitor = monCls.getConstructor(String.class, int.class)
+                    .newInstance("mc-pad-swipe", android.view.Display.DEFAULT_DISPLAY);
+            Object listener = java.lang.reflect.Proxy.newProxyInstance(
+                    cl,
+                    new Class<?>[]{ listenerCls },
+                    (proxy, method, args) -> {
+                        String name = method.getName();
+                        if ("onInputEvent".equals(name)) {
+                            if (Gen.live() && args != null && args.length > 0
+                                    && args[0] instanceof MotionEvent) {
+                                try {
+                                    onThreeFingerMonitorEvent((MotionEvent) args[0]);
+                                } catch (Throwable t) {
+                                    Xp.w(Main.TAG + "three-finger monitor event failed: " + t);
+                                }
+                            }
+                            return null;
+                        }
+                        if ("toString".equals(name)) return "McPadSwipeInputListener";
+                        if ("hashCode".equals(name)) return System.identityHashCode(proxy);
+                        if ("equals".equals(name)) return args != null && args.length == 1 && proxy == args[0];
+                        return null;
+                    });
+            Object receiver = monCls.getMethod(
+                    "getInputReceiver",
+                    android.os.Looper.class,
+                    android.view.Choreographer.class,
+                    listenerCls)
+                    .invoke(monitor,
+                            android.os.Looper.getMainLooper(),
+                            android.view.Choreographer.getInstance(),
+                            listener);
+            Object nativeMon = null;
+            java.lang.reflect.Method pilfer = null;
+            try {
+                java.lang.reflect.Field f = monCls.getDeclaredField("mInputMonitor");
+                f.setAccessible(true);
+                nativeMon = f.get(monitor);
+                if (nativeMon != null) {
+                    pilfer = nativeMon.getClass().getMethod("pilferPointers");
+                }
+            } catch (Throwable ignored) {
+            }
+            sThreeMonitor = monitor;
+            sThreeReceiver = receiver;
+            sThreeNativeMonitor = nativeMon;
+            sThreePilfer = pilfer;
+            sThreeMonitorActive = true;
+            sThreeWhy = "monitor active";
+            Xp.log(Main.TAG + "three-finger gesture monitor started");
+        } catch (Throwable t) {
+            if (monitor != null) {
+                try {
+                    monitor.getClass().getMethod("dispose").invoke(monitor);
+                } catch (Throwable ignored) {
+                }
+            }
+            sThreeMonitorActive = false;
+            sThreeWhy = "monitor failed: " + t.getClass().getSimpleName();
+            Xp.w(Main.TAG + "three-finger gesture monitor start failed: " + t);
+        }
+    }
+
+    private static void stopThreeFingerMonitor() {
+        Object receiver = sThreeReceiver;
+        Object monitor = sThreeMonitor;
+        sThreeReceiver = null;
+        sThreeMonitor = null;
+        sThreeNativeMonitor = null;
+        sThreePilfer = null;
+        sThreeMonitorActive = false;
+        resetThreeFingerState();
+        if (receiver != null) {
+            try {
+                receiver.getClass().getMethod("dispose").invoke(receiver);
+            } catch (Throwable t) {
+                Xp.w(Main.TAG + "three-finger receiver dispose failed: " + t);
+            }
+        }
+        if (monitor != null) {
+            try {
+                monitor.getClass().getMethod("dispose").invoke(monitor);
+            } catch (Throwable t) {
+                Xp.w(Main.TAG + "three-finger monitor dispose failed: " + t);
+            }
+        }
+    }
+
+    private static void pilferThreeFingerMonitor() {
+        Object nativeMon = sThreeNativeMonitor;
+        java.lang.reflect.Method pilfer = sThreePilfer;
+        if (nativeMon == null || pilfer == null) return;
+        try {
+            pilfer.invoke(nativeMon);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void resetThreeFingerState() {
+        sThreeActive = false;
+        sThreeFired = false;
+        sThreeSwallow = false;
+        sThreeId0 = sThreeId1 = sThreeId2 = -1;
+    }
+
+    /** Tears down lock-tap runtime resources on hot reload / dry run. */
+    public static void retire() {
+        cancelPendingTap("retire");
+        stopThreeFingerMonitor();
+    }
+
+    private static float threeFingerMinDx() {
+        float minDx = PadLayout.THREE_FINGER_SWIPE_MIN_DP * Main.density();
+        if (Main.sAppCtx != null) {
+            float slop = android.view.ViewConfiguration.get(Main.sAppCtx).getScaledTouchSlop();
+            minDx = Math.max(minDx, slop * 2.5f);
+        }
+        return minDx;
+    }
+
+    /** Processes global spy MotionEvents from SystemUI's InputMonitorCompat on the main looper. */
+    private static void onThreeFingerMonitorEvent(MotionEvent ev) {
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            sThreeActive = false;
+            sThreeFired = false;
+            sThreeId0 = sThreeId1 = sThreeId2 = -1;
+            return;
+        }
+        if (!Settings.PAD_LANDSCAPE.on() || !Settings.PAD_THREE_FINGER_SWIPE.on()) {
+            sThreeActive = false;
+            return;
+        }
+        switch (action) {
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (ev.getPointerCount() == 3 && !sThreeFired) {
+                    if (!Main.screenOnCached() || !Main.onKeyguardNow()) {
+                        sThreeActive = false;
+                        break;
+                    }
+                    sThreeId0 = ev.getPointerId(0);
+                    sThreeId1 = ev.getPointerId(1);
+                    sThreeId2 = ev.getPointerId(2);
+                    sThreeX0 = ev.getX(0);
+                    sThreeY0 = ev.getY(0);
+                    sThreeX1 = ev.getX(1);
+                    sThreeY1 = ev.getY(1);
+                    sThreeX2 = ev.getX(2);
+                    sThreeY2 = ev.getY(2);
+                    sThreeActive = true;
+                    sThreeSeen++;
+                    sThreeWhy = "3 fingers down";
+                } else if (ev.getPointerCount() > 3) {
+                    sThreeActive = false;
+                    sThreeWhy = "4+ fingers";
+                }
+                break;
+            case MotionEvent.ACTION_MOVE: {
+                if (!sThreeActive || sThreeFired || ev.getPointerCount() < 3) break;
+                int i0 = ev.findPointerIndex(sThreeId0);
+                int i1 = ev.findPointerIndex(sThreeId1);
+                int i2 = ev.findPointerIndex(sThreeId2);
+                if (i0 < 0 || i1 < 0 || i2 < 0) {
+                    sThreeActive = false;
+                    sThreeWhy = "pointer lost";
+                    break;
+                }
+                float dx0 = ev.getX(i0) - sThreeX0, dy0 = ev.getY(i0) - sThreeY0;
+                float dx1 = ev.getX(i1) - sThreeX1, dy1 = ev.getY(i1) - sThreeY1;
+                float dx2 = ev.getX(i2) - sThreeX2, dy2 = ev.getY(i2) - sThreeY2;
+                float minDx = threeFingerMinDx();
+                if (PadLayout.isThreeFingerVerticalSwipe(dx0, dy0, dx1, dy1, dx2, dy2, minDx)) {
+                    sThreeActive = false;
+                    sThreeWhy = "vertical swipe";
+                    break;
+                }
+                int dir = PadLayout.classifyThreeFingerHorizontalSwipe(
+                        dx0, dy0, dx1, dy1, dx2, dy2, minDx);
+                if (dir != 0) {
+                    sThreeActive = false;
+                    sThreeFired = true;
+                    sTwoDownAt = 0L;
+                    cancelPendingTap("three-finger swipe");
+                    String blocked = Main.togglePadLyricSideBySwipe();
+                    if (blocked == null) {
+                        sThreeFiredCount++;
+                        sThreeWhy = "toggled (" + (dir > 0 ? "right" : "left") + ")";
+                        pilferThreeFingerMonitor();
+                    } else {
+                        sThreeWhy = blocked;
+                        Xp.d(Main.TAG + "three-finger swipe ignored: " + blocked);
+                    }
+                }
+                break;
+            }
+            case MotionEvent.ACTION_POINTER_UP:
+                if (ev.getPointerCount() <= 3) sThreeActive = false;
+                break;
+            case MotionEvent.ACTION_UP:
+                sThreeActive = false;
+                sThreeFired = false;
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                if (sThreeActive) sThreeWhy = "monitor cancelled";
+                sThreeActive = false;
+                sThreeFired = false;
+                break;
+            default:
+                break;
+        }
+    }
+
+    /**
+     * Fallback path when InputMonitorCompat is unavailable: watches NotificationShadeWindowView's
+     * touch stream for a coherent three-finger horizontal swipe on the lock screen.
+     */
+    private static boolean handleThreeFingerSwipe(
+            MotionEvent ev, io.github.libxposed.api.XposedInterface.Chain chain) throws Throwable {
+        if (sThreeMonitor != null) return false;
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            resetThreeFingerState();
+            return false;
+        }
+        if (sThreeSwallow) {
+            if (action == MotionEvent.ACTION_UP) {
+                resetThreeFingerState();
+            }
+            return true;
+        }
+        if (!Settings.PAD_LANDSCAPE.on() || !Settings.PAD_THREE_FINGER_SWIPE.on()) {
+            sThreeActive = false;
+            return false;
+        }
+        if (Main.sGestureOnCentre || ChargeAnim.sGestureOnCharge) {
+            sThreeActive = false;
+            return false;
+        }
+        switch (action) {
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (ev.getPointerCount() == 3 && !sThreeFired) {
+                    sThreeId0 = ev.getPointerId(0);
+                    sThreeId1 = ev.getPointerId(1);
+                    sThreeId2 = ev.getPointerId(2);
+                    sThreeX0 = ev.getX(0);
+                    sThreeY0 = ev.getY(0);
+                    sThreeX1 = ev.getX(1);
+                    sThreeY1 = ev.getY(1);
+                    sThreeX2 = ev.getX(2);
+                    sThreeY2 = ev.getY(2);
+                    sThreeActive = true;
+                    sThreeSeen++;
+                    sThreeWhy = "3 fingers down (shade)";
+                } else if (ev.getPointerCount() > 3) {
+                    sThreeActive = false;
+                }
+                break;
+            case MotionEvent.ACTION_MOVE: {
+                if (!sThreeActive || sThreeFired || ev.getPointerCount() < 3) break;
+                int i0 = ev.findPointerIndex(sThreeId0);
+                int i1 = ev.findPointerIndex(sThreeId1);
+                int i2 = ev.findPointerIndex(sThreeId2);
+                if (i0 < 0 || i1 < 0 || i2 < 0) {
+                    sThreeActive = false;
+                    break;
+                }
+                float dx0 = ev.getX(i0) - sThreeX0, dy0 = ev.getY(i0) - sThreeY0;
+                float dx1 = ev.getX(i1) - sThreeX1, dy1 = ev.getY(i1) - sThreeY1;
+                float dx2 = ev.getX(i2) - sThreeX2, dy2 = ev.getY(i2) - sThreeY2;
+                float minDx = threeFingerMinDx();
+                if (PadLayout.isThreeFingerVerticalSwipe(dx0, dy0, dx1, dy1, dx2, dy2, minDx)) {
+                    sThreeActive = false;
+                    sThreeWhy = "vertical swipe (shade)";
+                    break;
+                }
+                int dir = PadLayout.classifyThreeFingerHorizontalSwipe(
+                        dx0, dy0, dx1, dy1, dx2, dy2, minDx);
+                if (dir != 0) {
+                    sThreeActive = false;
+                    sThreeFired = true;
+                    sTwoDownAt = 0L;
+                    cancelPendingTap("three-finger swipe");
+                    String blocked = Main.togglePadLyricSideBySwipe();
+                    if (blocked == null) {
+                        sThreeFiredCount++;
+                        sThreeWhy = "toggled shade (" + (dir > 0 ? "right" : "left") + ")";
+                        sThreeSwallow = true;
+                        MotionEvent cancel = MotionEvent.obtain(ev);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        try {
+                            feedTap(cancel);
+                            chain.proceed(new Object[]{cancel});
+                        } finally {
+                            cancel.recycle();
+                        }
+                        return true;
+                    }
+                    sThreeWhy = blocked;
+                    Xp.d(Main.TAG + "three-finger swipe ignored: " + blocked);
+                }
+                break;
+            }
+            case MotionEvent.ACTION_POINTER_UP:
+                if (ev.getPointerCount() <= 3) sThreeActive = false;
+                break;
+            case MotionEvent.ACTION_UP:
+                sThreeActive = false;
+                sThreeFired = false;
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                // Like feedTwoFingerTap: HyperOS may emit an early cancel on multi-finger landing
+                // while continuing to deliver MOVE/UP to this window. Keep tracking until UP/DOWN.
+                break;
+            default:
+                break;
+        }
+        return false;
+    }
+
     // ---- double tap to sleep
 
     /** The OEM's own switch, System `gesture_wakeup`, kept here rather than asked per tap. */
@@ -591,6 +973,13 @@ public final class LockTaps {
                         }
                     } catch (Throwable ignored) {
                     }
+                    // Three-finger horizontal swipe on Pad landscape toggles the lyric half
+                    // (left <-> right) before card/unlock gestures claim the touch stream.
+                    try {
+                        if (handleThreeFingerSwipe(ev, chain)) return Boolean.TRUE;
+                    } catch (Throwable t) {
+                        Xp.w(Main.TAG + "three-finger swipe failed: " + t);
+                    }
                     // A downward swipe on the media card folds it back into the mini player. Seen
                     // before the art tap, which it overrides; the moment it is recognised the
                     // rest of the tree gets a CANCEL, so the shade does not also start opening.
@@ -627,6 +1016,8 @@ public final class LockTaps {
                 return result;
             });
             hookInjector(cl);
+            sHostCl = cl;
+            syncThreeFingerMonitor();
             Xp.log(Main.TAG + "lock screen tap hooked");
         } catch (Throwable t) {
             Xp.w(Main.TAG + "lock screen tap hook failed: " + t);

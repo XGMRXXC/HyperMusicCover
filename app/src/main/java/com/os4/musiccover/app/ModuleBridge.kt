@@ -163,6 +163,8 @@ object ModuleBridge {
         val padCoverPos: Int = SettingSpec.PAD_COVER_POS.defInt,
         /** Expand Pad landscape lyrics band toward top/bottom edges. */
         val padLyricExpand: Boolean = SettingSpec.PAD_LYRIC_EXPAND.defBool,
+        /** Allow three-finger horizontal swipe on lock screen to switch Pad lyric side. */
+        val padThreeFingerSwipe: Boolean = SettingSpec.PAD_THREE_FINGER_SWIPE.defBool,
         /** The lyric band's height as a share of the room between the clock and the card. */
         val lyricFill: Float = SettingSpec.LYRIC_FILL.defFloat,
         /** Where the band sits in the height it leaves: 0 top, 0.5 centre, 1 bottom. */
@@ -654,6 +656,11 @@ object ModuleBridge {
     fun setPadLyricExpand(context: Context, on: Boolean) =
         setting(context, SettingSpec.PAD_LYRIC_EXPAND, on) {
             send(context, "padlyricexpand") { putExtra("on", on) }
+        }
+
+    fun setPadThreeFingerSwipe(context: Context, on: Boolean) =
+        setting(context, SettingSpec.PAD_THREE_FINGER_SWIPE, on) {
+            send(context, "padthreefingerswipe") { putExtra("on", on) }
         }
 
     /** LyricAppearance's JSON; the module parses and validates it. */
@@ -1221,6 +1228,7 @@ object ModuleBridge {
             padLyricAlign = b.int(SettingSpec.PAD_LYRIC_ALIGN),
             padCoverPos = b.int(SettingSpec.PAD_COVER_POS),
             padLyricExpand = b.bool(SettingSpec.PAD_LYRIC_EXPAND),
+            padThreeFingerSwipe = b.bool(SettingSpec.PAD_THREE_FINGER_SWIPE),
             lyricFill = b.real(SettingSpec.LYRIC_FILL),
             lyricPos = b.real(SettingSpec.LYRIC_POS),
             lyricSideDp = b.real(SettingSpec.LYRIC_SIDE),

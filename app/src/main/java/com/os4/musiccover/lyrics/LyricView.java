@@ -496,6 +496,20 @@ final class LyricView extends View {
         return ClockCollapse.padSplit();
     }
 
+    private final float[] padSwapLeft = new float[2];
+    private final float[] padSwapRight = new float[2];
+
+    /**
+     * Visual lyric half for layout/alignment. During a Pad side-swap animation, flips right at the
+     * midpoint (sidePos >= 0.5) when the lyrics cross the centre at softest opacity so Auto
+     * alignment switches cleanly without snapping at the start of the slide.
+     */
+    private boolean visualPadRight() {
+        return ClockCollapse.padSideAnimating()
+                ? ClockCollapse.padSidePos() >= 0.5f
+                : ClockCollapse.padLyricsOnRight();
+    }
+
     /** Effective lyric alignment (0 left, 1 center, 2 right) for the current layout mode. */
     private int effectiveAlign(boolean padSplit, boolean padRight) {
         int normal = Settings.LYRIC_ALIGN.get();
@@ -643,7 +657,7 @@ final class LyricView extends View {
         // them, and laying the empty set out at once cut the lines off in one frame instead of
         // letting them fade.
         boolean padSplitNow = isPadSplit();
-        boolean padRightNow = ClockCollapse.padLyricsOnRight();
+        boolean padRightNow = visualPadRight();
         if (getWidth() > 0 && (LockLyrics.version() != version || getWidth() != layoutWidth
                 // The translation switch changes the layout, not just the drawing: it takes a
                 // row out from under every line, so it is asked for the same way a new lyric set
@@ -689,6 +703,10 @@ final class LyricView extends View {
             }
         }
         if (stepPop(now, dt, showTo)) {
+            changed = true;
+            why |= 4;
+        }
+        if (padSplitNow && ClockCollapse.padSideAnimating()) {
             changed = true;
             why |= 4;
         }
@@ -1615,7 +1633,7 @@ final class LyricView extends View {
         final int width = getWidth();
         final int transOn = LockLyrics.below();
         final boolean padSplit = isPadSplit();
-        final boolean padRight = ClockCollapse.padLyricsOnRight();
+        final boolean padRight = visualPadRight();
         final int alignOn = effectiveAlign(padSplit, padRight);
         final LyricStyle style = Settings.LYRIC_STYLE.get();
         final List<LyricLine> ls = LockLyrics.lines();
@@ -2193,7 +2211,23 @@ final class LyricView extends View {
         float clipLeft = builtPadSplit ? PadLayout.halfClipLeft(getWidth(), builtPadRight) : 0f;
         float clipRight = builtPadSplit
                 ? PadLayout.halfClipRight(getWidth(), builtPadRight) : getWidth();
+        float swapDx = 0f;
+        if (builtPadSplit && ClockCollapse.padSideAnimating()) {
+            float sidePos = clamp01(ClockCollapse.padSidePos());
+            LyricStyle st = layoutStyle != null ? layoutStyle : Settings.LYRIC_STYLE.get();
+            if (PadLayout.lyricsColumn(getWidth(), st.sideDp, density, textPx, false, padSwapLeft)
+                    && PadLayout.lyricsColumn(getWidth(), st.sideDp, density, textPx, true, padSwapRight)) {
+                float animColX = padSwapLeft[0] + (padSwapRight[0] - padSwapLeft[0]) * sidePos;
+                swapDx = animColX - sidePx;
+            }
+            float midWave = (float) Math.sin(Math.PI * sidePos);
+            boolean alignAuto = Settings.PAD_LYRIC_ALIGN.get() == PadLayout.PAD_ALIGN_AUTO;
+            vis *= 1f - (alignAuto ? 0.65f : 0.25f) * midWave;
+        }
         int save = canvas.save();
+        if (swapDx != 0f) {
+            canvas.translate(swapDx, 0f);
+        }
         if (popped) {
             // The band as one piece, its clip and edge fades with it, as ColorOS moves the lyric
             // list's view: between the island's centre and home, about the band's centre.
